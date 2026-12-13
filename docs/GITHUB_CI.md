@@ -287,10 +287,10 @@ A new push to a PR cancels its superseded run. Push runs use their own `run_id` 
 |------------------|--------------|
 | Change scope (light or full) | Classifies the PR ([light mode](#light-mode-for-deps-and-docs-only-prs)) |
 | Git history (no agent co-author) | `check-no-cursor-coauthor.sh` on the full history (`fetch-depth: 0`, REQ-GIT-001) |
-| PHP x - Symfony y | Matrix PHP 8.2 / 8.3 / 8.4 / 8.5 × Symfony 7.4 / 8.1 (Symfony 8.1 on PHP 8.4+; the Symfony 8.0 cell is dropped after its end of maintenance, `composer.json` still allows `^8.0`): `composer validate --strict`, install pinned to the Symfony minor, `composer audit` (Critical / High fail), PHPUnit |
+| PHP x - Symfony y | Matrix PHP 8.2 / 8.3 / 8.4 / 8.5 × Symfony 7.4 / 8.1 / 8.2 (Symfony 8.x on PHP 8.4+; the Symfony 8.0 cell is dropped after its end of maintenance, `composer.json` still allows `^8.0`): `composer validate --strict`, install pinned to the Symfony minor, `composer audit` (Critical / High fail), PHPUnit |
 | Code Style / Code Style Check | PHP-CS-Fixer (`@PER-CS` + `@Symfony`): the fixer job proposes fixes, the check job fails on a diff |
 | PHPStan | PHPStan level max with the `phpstan-frankenphp` rulesets, the PHPDoc gate (`composer validate-phpdoc`), Rector dry run, Igor; Deptrac (`composer deptrac`, REQ-ARCH-002) runs in the same job |
-| Databases (SQLite, MySQL, MariaDB, PostgreSQL) | The `Database` suite on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL (service images in `ci.yml`), including the two-connection lease and lock tests (REQ-RUNTIME-003) |
+| Databases (SQLite, MySQL, MariaDB, PostgreSQL) | The `Database` suite on SQLite, MySQL 8.4, MySQL 9.7, MariaDB 11.4 and PostgreSQL 17 (service images in `ci.yml`), including the two-connection lock tests (REQ-RUNTIME-003) |
 | Dependency floor | The demo lock satisfies the bundle's `nowo-tech/*` requirements; `nowo-tech/transaction-*` downgraded to their lowest allowed versions, then PHPStan and the Unit, Integration and Database (SQLite) suites |
 | Code Coverage | `composer test-coverage-100` (fails below 100 % of `src/`), coverage file validated, upload to Codecov |
 | Demo smoke | `make demo-smoke`: boots `demo/symfony8`, expects HTTP 200 on `/` (REQ-TEST-011) |

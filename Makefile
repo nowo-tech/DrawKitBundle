@@ -51,7 +51,7 @@ help:
 	@echo "  down-dev               Stop containers (keep volumes; REQ-MAKE-007)"
 	@echo "  test-coverage-100      Run tests with coverage and fail below 100% (REQ-TEST-003 / REQ-TEST-006)"
 	@echo "  coverage-check         Fail when the last coverage.xml is below 100% statements/elements"
-	@echo "  test-with-db           Database suite on MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 (REQ-TEST-005 / REQ-RUNTIME-003)"
+	@echo "  test-with-db           Database suite on MySQL 8.4, MySQL 9.7, MariaDB 11.4 and PostgreSQL 17 (REQ-TEST-005 / REQ-RUNTIME-003)"
 	@echo "  test-coverage-with-db  Database suite on MySQL with text coverage (REQ-TEST-005)"
 	@echo "  validate-phpdoc        Fail when a class or public method in src/ has no PHPDoc (REQ-CS-001)"
 	@echo "  validate-translations  YAML syntax + key parity of the 10 locales (REQ-MAKE-004 / REQ-I18N-002)"
@@ -172,17 +172,20 @@ validate-translations: ensure-up
 	$(COMPOSE) exec -T $(SERVICE_PHP) php .scripts/validate-translations.php
 
 # REQ-TEST-005 / REQ-RUNTIME-003: the Database suite (tests/Integration/Database, standard + DDD hosts, two-connection
-# races) against the services of the root docker-compose.yml (profile "db"): MySQL 8.4, MariaDB 11.4, PostgreSQL 17;
+# races) against the services of the root docker-compose.yml (profile "db"): MySQL 8.4, MySQL 9.7, MariaDB 11.4, PostgreSQL 17;
 # `make test` runs the same suite on SQLite (the race tests skip there).
 TEST_DB_URL_MYSQL    := mysql://root@database:3306/app?serverVersion=8.4.0&charset=utf8mb4
+TEST_DB_URL_MYSQL9   := mysql://root@mysql9:3306/app?serverVersion=9.7.0&charset=utf8mb4
 TEST_DB_URL_MARIADB  := mysql://root@mariadb:3306/app?serverVersion=11.4.0-MariaDB&charset=utf8mb4
 TEST_DB_URL_POSTGRES := pgsql://postgres@postgres:5432/app?serverVersion=17
 TEST_DB_URL          := $(TEST_DB_URL_MYSQL)
 
 db-up: ensure-up
-	$(COMPOSE) --profile db up -d database mariadb postgres
+	$(COMPOSE) --profile db up -d database mysql9 mariadb postgres
 	@i=0; until $(COMPOSE) --profile db exec -T database mysqladmin ping -h 127.0.0.1 -uroot --silent >/dev/null 2>&1; do \
 		i=$$((i+1)); if [ $$i -gt 60 ]; then echo "MySQL not ready"; exit 1; fi; sleep 2; done
+	@i=0; until $(COMPOSE) --profile db exec -T mysql9 mysqladmin ping -h 127.0.0.1 -uroot --silent >/dev/null 2>&1; do \
+		i=$$((i+1)); if [ $$i -gt 60 ]; then echo "MySQL 9 not ready"; exit 1; fi; sleep 2; done
 	@i=0; until $(COMPOSE) --profile db exec -T mariadb healthcheck.sh --connect --innodb_initialized >/dev/null 2>&1; do \
 		i=$$((i+1)); if [ $$i -gt 60 ]; then echo "MariaDB not ready"; exit 1; fi; sleep 2; done
 	@i=0; until $(COMPOSE) --profile db exec -T postgres pg_isready -U postgres >/dev/null 2>&1; do \
@@ -190,6 +193,7 @@ db-up: ensure-up
 
 test-with-db: db-up
 	$(COMPOSE) exec -T -e NOWO_TEST_DATABASE_URL='$(TEST_DB_URL_MYSQL)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --testsuite Database
+	$(COMPOSE) exec -T -e NOWO_TEST_DATABASE_URL='$(TEST_DB_URL_MYSQL9)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --testsuite Database
 	$(COMPOSE) exec -T -e NOWO_TEST_DATABASE_URL='$(TEST_DB_URL_MARIADB)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --testsuite Database
 	$(COMPOSE) exec -T -e NOWO_TEST_DATABASE_URL='$(TEST_DB_URL_POSTGRES)' $(SERVICE_PHP) vendor/bin/phpunit --no-coverage --testsuite Database
 
@@ -223,7 +227,7 @@ clean: ensure-up
 	$(COMPOSE) exec -T $(SERVICE_PHP) sh -c "rm -rf vendor .phpunit.cache coverage coverage.xml .php-cs-fixer.cache"
 
 assets:
-	@echo "No frontend assets in this bundle (0.1 has no UI; the 0.2 pages will use UiKit assets)."
+	@echo "No frontend assets in this bundle (0.1 has no UI; the 0.2 reveal component will use UiKit assets)."
 
 
 

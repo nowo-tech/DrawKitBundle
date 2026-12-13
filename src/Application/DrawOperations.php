@@ -356,7 +356,7 @@ final readonly class DrawOperations implements DrawOperationsInterface
     private function update(Draw $draw, ActorRef $actor, ?Money $budget, ?ExchangeDate $date, ?DrawMode $mode): Draw
     {
         $this->guard(DrawAction::Configure, $draw->subject(), $actor);
-        $now     = $this->now();
+        $now = $this->now();
         // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
         $updated = $this->writer->write(function () use ($draw, $budget, $date, $mode, $now): Draw {
             $locked = $this->store->lock($draw->id);

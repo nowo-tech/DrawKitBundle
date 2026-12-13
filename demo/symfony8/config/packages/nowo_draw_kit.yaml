@@ -1,17 +1,11 @@
-# Demo configuration: the defaults of the bundle (platform scope only, role-based access, run history in the default
-# entity manager's connection). Demo-specific: the console may read the seed files of this demo (config/seeds),
-# ROLE_ADMIN may prune (the bundle default is "nobody", Q-SK-13), and the opt-in UI (0.2) is mounted at /seeds inside
-# the demo shell (ui.layout = the demo's base layout, so the pages need no template override).
+# Demo configuration: the host's access mapping and participant directory (deny by default otherwise), one draw per
+# scope, uniform derangements by default, the organizer cannot view the pairs (organizer_can_view_all: false), tables
+# in the default entity manager's connection (XML mapping, prefix nowo_: nowo_draw, nowo_draw_version,
+# nowo_draw_assignment), created by doctrine:schema:update in the entrypoint.
 nowo_draw_kit:
-    console:
-        allowed_dirs:
-            - '%kernel.project_dir%/config/seeds'
-            - '%kernel.project_dir%/var/seeds'
+    participant_directory: App\Draw\DemoParticipantDirectory
     security:
-        prune_roles: ['ROLE_ADMIN']
-    ui:
-        enabled: true
-        layout: base.html.twig
-        max_upload_bytes: 2097152
-        mounts:
-            platform: { path: /seeds }
+        access_checker: App\Draw\DemoAccessChecker
+        organizer_can_view_all: false
+    retention:
+        superseded_days: 30

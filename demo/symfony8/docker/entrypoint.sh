@@ -45,7 +45,7 @@ fi
 
 php /app/bin/console assets:install public --no-interaction >/dev/null 2>&1 || true
 php /app/bin/console doctrine:database:create --if-not-exists --no-interaction 2>/dev/null || true
-# The tables of the demo (category, product) and of the bundle (run history + leases, mapped by the bundle).
+# The tables of the bundle (nowo_draw, nowo_draw_version, nowo_draw_assignment; read-only mapping of the bundle).
 php /app/bin/console doctrine:schema:update --force --no-interaction 2>/dev/null || true
 
 exec frankenphp run --config /etc/frankenphp/Caddyfile --adapter caddyfile

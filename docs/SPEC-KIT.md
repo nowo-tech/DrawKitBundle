@@ -235,7 +235,7 @@ Typical order for a **new feature** (not the baseline backfill):
 In Cursor Agent chat:
 
 ```text
-/speckit-specify Add document version upgraders so a provider reads files of its previous version
+/speckit-specify Add a Twig reveal component that fetches the recipient on click
 ```
 
 The skill creates (or updates) a directory such as `specs/002-document-version-upgraders/spec.md` using templates from `.specify/templates/`.

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { login, waitForWebProfiler } from './helpers';
+import { login, reveal, runDraw, waitForWebProfiler } from './helpers';
 
 /** REQ-DEMO-013 — README screenshots (captured as PNG, converted to WebP by scripts/to-webp.mjs). */
 const outDir = process.env.SCREENSHOT_DIR
@@ -12,77 +12,39 @@ test.beforeAll(() => {
   mkdirSync(outDir, { recursive: true });
 });
 
+test.describe.configure({ mode: 'serial' });
+
 test.describe('Draw Kit screenshots', () => {
   test.use({ viewport: { width: 1280, height: 1000 } });
 
-  test('overview — providers, console commands and the last runs', async ({ page }) => {
-    await login(page, 'admin');
-    await page.goto('/');
-    await expect(page.getByTestId('demo-providers')).toContainText('catalog.products');
-    await expect(page.getByTestId('demo-runs')).toContainText('applied');
+  test('overview — the status of a drawn group (no pairs)', async ({ page }) => {
+    await login(page, 'org');
+    await runDraw(page);
+    await expect(page.getByTestId('demo-status-version')).toHaveText('1');
+    await login(page, 'alice');
+    await reveal(page);
+    await login(page, 'org');
     await waitForWebProfiler(page);
     await page.screenshot({ path: resolve(outDir, 'overview.png'), fullPage: true });
   });
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`Import / export pages (${scheme})`, async ({ page }) => {
+    test(`organizer form and reveal (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await login(page, 'admin');
       const shot = async (name: string): Promise<void> => {
         await waitForWebProfiler(page);
         await page.screenshot({ path: resolve(outDir, `${name}-${scheme}.png`), fullPage: true });
       };
+      await login(page, 'org');
+      await page.goto('/organizer');
+      await expect(page.getByTestId('draw-form')).toBeVisible();
+      await shot('organizer');
 
-      await page.goto('/seeds');
-      await expect(page.getByTestId('draw-kit-index')).toBeVisible();
-      await shot('import-export');
-
-      await page.getByTestId('draw-kit-upload-open').click();
-      const dialog = page.locator('dialog[open]');
-      await expect(dialog.locator('input[type=file]')).toBeAttached();
-      await shot('upload-dialog');
-
-      await dialog.locator('input[type=file]').setInputFiles({
-        name: 'catalog.yaml',
-        mimeType: 'application/yaml',
-        buffer: Buffer.from('provider: catalog.categories\nversion: 1\nscope: platform\nitems:\n  - { slug: books, label: Books and e-books, description: Printed and digital books }\n  - { slug: puzzles, label: Puzzles }\n  - { slug: Bad Slug, label: X }\n'),
-      });
-      await dialog.getByTestId('draw-kit-upload-submit').click();
-      await expect(dialog.getByTestId('draw-kit-upload-error')).toHaveCount(1);
-      await shot('upload-errors');
-
-      await dialog.locator('input[type=file]').setInputFiles({
-        name: 'catalog.yaml',
-        mimeType: 'application/yaml',
-        buffer: Buffer.from(`provider: catalog.categories\nversion: 1\nscope: platform\nitems:\n  - { slug: books, label: Books and e-books, description: Printed and digital books }\n  - { slug: shot-${scheme}-${Date.now()}, label: Puzzles }\n`),
-      });
-      await dialog.getByTestId('draw-kit-upload-submit').click();
-      await expect(page.getByTestId('draw-kit-run')).toHaveAttribute('data-status', 'planned');
-      await shot('run-diff');
-
-      await page.getByTestId('draw-kit-apply').click();
-      await expect(page.locator('dialog[open]')).toBeVisible();
-      await shot('run-apply-confirm');
-      await page.locator('dialog[open]').getByRole('button', { name: 'Apply' }).click();
-      await expect(page.getByTestId('draw-kit-run')).toHaveAttribute('data-status', 'applied');
-      await shot('run-applied');
-
-      await page.goto('/seeds/runs');
-      await expect(page.getByTestId('draw-kit-runs')).toBeVisible();
-      await shot('runs');
-
-      // Put the demo data back for the next capture.
-      await page.goto('/seeds/upload');
-      await shot('upload-page');
-      await page.locator('input[type=file]').setInputFiles({
-        name: 'catalog.yaml',
-        mimeType: 'application/yaml',
-        buffer: Buffer.from('provider: catalog.categories\nversion: 1\nscope: platform\nitems:\n  - { slug: books, label: Books, description: Printed and digital books }\n'),
-      });
-      await page.getByRole('button', { name: 'Check the file' }).click();
-      await page.getByTestId('draw-kit-apply').click();
-      await page.locator('dialog[open]').getByRole('button', { name: 'Apply' }).click();
-      await expect(page.getByTestId('draw-kit-run')).toHaveAttribute('data-status', 'applied');
+      await login(page, 'bob');
+      await page.goto('/reveal');
+      await shot('reveal-ask');
+      await reveal(page);
+      await shot('reveal');
     });
   }
 });

@@ -1,20 +1,16 @@
-# Draw Kit: providers export / import seed documents through your own handlers. Every key is optional; the values
-# below are the defaults. See docs/CONFIGURATION.md.
+# Draw Kit: private gift-exchange draws. Every key is optional; the values below are the defaults.
+# Everything is denied until you set security.access_checker. See docs/CONFIGURATION.md.
 nowo_draw_kit:
-    # scope_kinds:
-    #     platform:     { requires_id: false }
-    #     organization: { requires_id: true }
-    # scope_resolver: App\Seed\TenantScopeResolver    # needed for kinds other than platform
+    one_per_scope: true
+    default_mode: derangement          # derangement | single_cycle
+    # participant_directory: App\Draw\MemberDirectory   # actor → participant ref (default: identity)
+    # scope_resolver: App\Draw\PlanScopeResolver
+    # cipher: App\Draw\DrawCipher                       # seals stored recipients
     doctrine:
-        entity_manager: ~          # EM whose connection holds nowo_seed_run / nowo_seed_lease (default EM)
+        entity_manager: ~              # EM whose connection holds nowo_draw, nowo_draw_version, nowo_draw_assignment
         table_prefix: nowo_
-    console:
-        require_actor: true        # writing commands need --actor (--actor=system on fresh installs)
-        allowed_dirs: ['%kernel.project_dir%/config/seeds', '%kernel.project_dir%/var/seeds']
+    retention:
+        superseded_days: 30
     security:
-        access_roles: [ROLE_ADMIN]
-        export_roles: [ROLE_ADMIN]
-        apply_roles: [ROLE_ADMIN]
-        prune_roles: []            # nobody may prune until you map it
-    # secrets:
-    #     vault_bridge: { enabled: true }   # needs nowo-tech/vault-bundle
+        access_checker: ~              # your DrawKitAccessCheckerInterface service (null = deny everything)
+        organizer_can_view_all: false

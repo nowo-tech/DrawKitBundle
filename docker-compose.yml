@@ -16,12 +16,24 @@ services:
     networks:
       - draw-kit-bundle-network
 
-  # REQ-TEST-005 / REQ-RUNTIME-003: MySQL 8.4, MariaDB 11.4 and PostgreSQL 17 for `make test-with-db` (profile "db":
+  # REQ-TEST-005 / REQ-RUNTIME-003: MySQL 8.4, MySQL 9.7, MariaDB 11.4 and PostgreSQL 17 for `make test-with-db` (profile "db":
   # not started by `make up`). Passwordless on the private network only, no port published.
   database:
     image: mysql:8.4
     profiles: ["db"]
     container_name: draw-kit-bundle-db
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+      MYSQL_DATABASE: app
+    tmpfs:
+      - /var/lib/mysql
+    networks:
+      - draw-kit-bundle-network
+
+  mysql9:
+    image: mysql:9.7
+    profiles: ["db"]
+    container_name: draw-kit-bundle-mysql9
     environment:
       MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
       MYSQL_DATABASE: app

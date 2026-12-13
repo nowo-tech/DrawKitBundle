@@ -1,75 +1,83 @@
 import { test, expect } from '@playwright/test';
-import { login } from './helpers';
+import { MEMBERS, login, reveal, runDraw } from './helpers';
 
-/** REQ-DEMO-013 — the main path of the demo: providers, downloads for the admin, refusal for the viewer. */
-test.describe('Draw Kit demo', () => {
-  test('home lists both providers in dependency order and the console commands', async ({ page }) => {
+/**
+ * REQ-DEMO-013 — Quedamos P-08 on the demo: the organizer runs a five-person draw, each member reveals only their own
+ * recipient (never themself, all different), a member cannot run the draw, a redo needs the confirmation and makes a
+ * new version that the members see. The demo database starts empty (make reset-draw), so the steps run in order.
+ */
+test.describe.configure({ mode: 'serial' });
+
+test.describe('Draw Kit demo: a five-person draw', () => {
+  test('a guest sees no draw and is sent to the login', async ({ page }) => {
     await page.goto('/');
-    const rows = page.getByTestId('demo-providers').locator('tbody tr');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText('catalog.categories');
-    await expect(rows.nth(1)).toContainText('catalog.products');
-    await expect(rows.nth(1)).toContainText('catalog.categories'); // depends on
-    await expect(page.getByTestId('demo-commands')).toContainText('bin/console seed:list');
-    await expect(page.getByTestId('demo-commands')).toContainText('seed:export catalog.products --empty --actor=admin');
-    await expect(page.getByTestId('demo-download-login-catalog.products')).toBeVisible();
+    await expect(page.getByTestId('demo-status')).toContainText('Sign in to see the draw of the group.');
+    await page.goto('/organizer');
+    await expect(page).toHaveURL(/\/login$/);
   });
 
-  test('downloads need a login', async ({ request }) => {
-    const response = await request.get('/seed/catalog.products/empty', { maxRedirects: 0 });
-    expect(response.status()).toBe(302);
-    expect(response.headers()['location']).toContain('/login');
+  test('the organizer runs the draw', async ({ page }) => {
+    await login(page, 'org');
+    await expect(page.getByTestId('demo-status')).toContainText('Nothing drawn yet');
+    await runDraw(page);
+    await expect(page.getByText(/Draw done: version 1, 5 participants/)).toBeVisible();
+    await expect(page.getByTestId('demo-status-version')).toHaveText('1');
+    await expect(page.getByTestId('demo-status-participants')).toHaveText('5');
+    await expect(page.getByTestId('demo-status-revealed')).toHaveText('0 of 5');
+    await expect(page.getByTestId('demo-status-participant')).toHaveText('no');
   });
 
-  test('admin downloads the empty template, the JSON Schema and the current export', async ({ page }) => {
-    await login(page, 'admin');
+  test('each member reveals their own recipient: never themself, all different', async ({ page }) => {
+    const recipients: string[] = [];
+    for (const member of MEMBERS) {
+      await login(page, member);
+      const recipient = await reveal(page);
+      expect(recipient).not.toBe(member);
+      expect(MEMBERS as readonly string[]).toContain(recipient);
+      await expect(page.getByTestId('demo-revealed-version')).toContainText('Draw version 1, first time you look');
+      recipients.push(recipient);
+    }
+    expect(new Set(recipients).size).toBe(MEMBERS.length);
 
-    const empty = await page.request.get('/seed/catalog.products/empty');
-    expect(empty.status()).toBe(200);
-    expect(empty.headers()['content-disposition']).toContain('catalog.products.empty.seed.yaml');
-    const emptyBody = await empty.text();
-    expect(emptyBody).toContain('provider: catalog.products');
-    expect(emptyBody).toContain('items: []');
-    expect(emptyBody).toContain('sku* (string');
-    expect(emptyBody).toContain('category* (string, key of catalog.categories)');
-
-    const schema = await page.request.get('/seed/catalog.products/schema');
-    expect(schema.status()).toBe(200);
-    const json = JSON.parse(await schema.text());
-    expect(JSON.stringify(json)).toContain('x-seed-ref');
-    expect(JSON.stringify(json)).toContain('sku');
-
-    const current = await page.request.get('/seed/catalog.products/current');
-    expect(current.status()).toBe(200);
-    const currentBody = await current.text();
-    expect(currentBody).toContain('provider: catalog.products');
-    expect(currentBody).toContain('sku: BK-0001');
-    expect(currentBody).toContain('category: books');
-
-    const jsonl = await page.request.get('/seed/catalog.categories/current?format=jsonl');
-    expect(jsonl.status()).toBe(200);
-    const lines = (await jsonl.text()).trim().split('\n');
-    expect(JSON.parse(lines[0]).provider).toBe('catalog.categories');
-    // Other specs (UI uploads) may add categories to the shared demo database.
-    expect(lines.slice(1).map((line) => JSON.parse(line).slug)).toEqual(expect.arrayContaining(['books', 'games', 'stationery']));
-
-    await page.goto('/');
-    await expect(page.getByTestId('demo-download-empty-catalog.products')).toBeVisible();
-    await expect(page.getByTestId('demo-runs')).toContainText('applied');
+    await login(page, 'org');
+    await expect(page.getByTestId('demo-status-revealed')).toHaveText('5 of 5');
   });
 
-  test('the guard refuses the exports to the viewer', async ({ page }) => {
-    await login(page, 'viewer');
-    expect((await page.request.get('/seed/catalog.products/empty')).status()).toBe(403);
-    expect((await page.request.get('/seed/catalog.products/current')).status()).toBe(403);
-    expect((await page.request.get('/seed/unknown.thing/empty')).status()).toBe(404);
+  test('a member cannot organize the draw', async ({ page }) => {
+    await login(page, 'alice');
+    const response = await page.goto('/organizer');
+    expect(response?.status()).toBe(403);
   });
 
-  test('a wrong password is refused with an error', async ({ page }) => {
-    await page.goto('/login');
-    await page.getByLabel('Username').fill('admin');
-    await page.getByLabel('Password').fill('wrong');
-    await page.getByTestId('login-form').getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('alert')).toContainText('incorrect');
+  test('the organizer cannot reveal: not a participant', async ({ page }) => {
+    await login(page, 'org');
+    const response = await page.goto('/reveal');
+    expect(response?.status()).toBe(403);
+  });
+
+  test('a redo needs the confirmation, then makes version 2', async ({ page }) => {
+    await login(page, 'org');
+    await runDraw(page);
+    await expect(page.getByText('[DRAW_005]')).toBeVisible();
+    await runDraw(page, { confirm: true, couples: ['Alice and Bob'] });
+    await expect(page.getByText(/Draw done: version 2, 5 participants/)).toBeVisible();
+    await expect(page.getByTestId('demo-status-revealed')).toHaveText('0 of 5');
+
+    await login(page, 'alice');
+    const recipient = await reveal(page);
+    expect(['carol', 'dan', 'eve']).toContain(recipient);
+    await expect(page.getByTestId('demo-revealed-version')).toContainText('Draw version 2');
+  });
+
+  test('a stale page is refused (expected version)', async ({ page }) => {
+    await login(page, 'org');
+    await page.goto('/organizer');
+    const form = page.getByTestId('draw-form');
+    await form.locator('input[name$="[expected_version]"]').evaluate((input: HTMLInputElement) => {
+      input.value = '1';
+    });
+    await form.getByLabel(/Redo the draw: the current result is invalidated/).check();
+    await form.getByRole('button', { name: 'Redo the draw' }).click();
+    await expect(page.getByText('[DRAW_006]')).toBeVisible();
   });
 });

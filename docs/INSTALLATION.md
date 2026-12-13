@@ -4,149 +4,69 @@
 
 - [Require the package](#require-the-package)
 - [Register the bundle](#register-the-bundle)
-- [Flex recipe](#flex-recipe)
-- [Supported databases](#supported-databases)
 - [Create the tables](#create-the-tables)
-  - [Table prefix](#table-prefix)
-  - [Columns](#columns)
+- [Map the access](#map-the-access)
+- [Supported databases](#supported-databases)
 - [Optional packages](#optional-packages)
-- [First provider and first run](#first-provider-and-first-run)
 
 ## Require the package
 
 ```bash
 composer require nowo-tech/draw-kit-bundle
-# optional
-composer require symfony/security-bundle          # SEED_* voter, role-based checker, user identifier as actor
-composer require symfony/translation              # translated console messages and row errors
-composer require --dev phpunit/phpunit            # the provider contract test kit
 ```
 
 ## Register the bundle
 
-Flex does it for you. Without Flex, add the bundle to `config/bundles.php`:
+With Symfony Flex the recipe adds the bundle to `config/bundles.php` and writes `config/packages/nowo_draw_kit.yaml`.
+Without Flex:
 
 ```php
+// config/bundles.php
 return [
     // ...
-    Doctrine\Bundle\DoctrineBundle\DoctrineBundle::class => ['all' => true],
-    Nowo\DrawKitBundle\NowoDrawKitBundle::class          => ['all' => true],
+    Nowo\DrawKitBundle\NowoDrawKitBundle::class => ['all' => true],
 ];
 ```
 
-DoctrineBundle must be registered: the bundle prepends a read-only mapping of its two tables (named
-`NowoDrawKitBundle`, XML by default) to the entity manager configured in `doctrine.entity_manager` (the default one
-when unset), so your schema tool and your migrations see the tables.
-
-## Flex recipe
-
-The recipe (`.symfony/recipe/nowo-tech/draw-kit-bundle/0.1/`) registers `Nowo\DrawKitBundle\NowoDrawKitBundle` for
-all environments, copies `config/packages/nowo_draw_kit.yaml` (the defaults, commented) and prints the next steps:
-create the tables, write a provider, run `nowo:draw-kit:list`. Without Flex, create the file yourself; every key is
-optional ([CONFIGURATION.md](CONFIGURATION.md)).
-
-## Supported databases
-
-| Database | Notes |
-| --- | --- |
-| MySQL 8.4 | Identifier columns get `utf8mb4_0900_bin` (binary, NO PAD) through the mapping listener |
-| MariaDB 11.4 | Identifier columns get `utf8mb4_nopad_bin` |
-| PostgreSQL 16+ | Text compares exactly by default |
-| SQLite | Development and tests |
-
-The bundle tables live on the connection of the entity manager named in `doctrine.entity_manager`. Your providers'
-writes are inside the batch transaction only when they use the same connection ([CONCURRENCY.md](CONCURRENCY.md)).
+DoctrineBundle and FrameworkBundle must be registered before it.
 
 ## Create the tables
 
-The bundle ships no migrations. The tables are mapped (read-only entities `SeedRun` and `SeedLease`), so the usual
-tools create them:
+The bundle prepends a read-only mapping of its three tables on the configured entity manager, so Doctrine sees them:
 
 ```bash
 # Doctrine Migrations
-bin/console doctrine:migrations:diff
-bin/console doctrine:migrations:migrate
+php bin/console doctrine:migrations:diff
+php bin/console doctrine:migrations:migrate
 
 # or, in development
-bin/console doctrine:schema:update --dump-sql
-bin/console doctrine:schema:update --force
+php bin/console doctrine:schema:update --force
 ```
 
-With several entity managers, pass `--em=<name>` (the one in `doctrine.entity_manager`). Check the generated SQL before
-running it: the identifier columns must carry the binary collation on MySQL / MariaDB.
+| Table | Content |
+| --- | --- |
+| `<prefix>draw` | One row per draw: scope, mode, budget, date, current version, row version, creator, timestamps; unique `(scope_kind, scope_id, scope_slot)` |
+| `<prefix>draw_version` | One row per version: participant count, participants and exclusions digests, algorithm, attempts, status, drawn by / at, superseded at, idempotency key (unique per draw) |
+| `<prefix>draw_assignment` | One row per giver and version: stored recipient (plain ref or ciphertext), revealed at; primary key `(draw_id, version, giver_ref)`, unique `(draw_id, version, recipient_ref)` |
 
-### Table prefix
+The default prefix is `nowo_` (`doctrine.table_prefix`). Identifier columns use binary NO PAD collations on MySQL /
+MariaDB (`utf8mb4_0900_bin` / `utf8mb4_nopad_bin`) so refs compare byte for byte. The bundle ships no migrations.
 
-`doctrine.table_prefix` (default `nowo_`, `^[a-z][a-z0-9_]{0,15}$` or empty) is applied to the mapping (tables and
-index names) **and** to every DBAL statement of the bundle, so both always agree:
+## Map the access
 
-| Prefix | Run history | Leases |
-| --- | --- | --- |
-| `nowo_` (default) | `nowo_seed_run` | `nowo_seed_lease` |
-| `app_` | `app_seed_run` | `app_seed_lease` |
-| `''` | `seed_run` | `seed_lease` |
+Everything is denied until a checker grants it. Implement `DrawKitAccessCheckerInterface` (see
+[USAGE.md](USAGE.md#access)) and set `security.access_checker`.
 
-Changing the prefix of an installed application means renaming the tables in a migration.
+## Supported databases
 
-### Columns
-
-`<prefix>seed_run` (run history, one row per apply that writes; metadata only in 0.1):
-
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | string(36), PK | UUID v7 |
-| `scope_kind`, `scope_id` | string(32), string(128) | `scope_id` is `''` for kinds without id; binary on MySQL / MariaDB |
-| `actor_ref` | string(190), nullable | Nulled by `actor:forget` |
-| `channel`, `status` | string(16), string(24) | `console`; `running`, `applied`, `partially_applied`, `failed` in 0.1 |
-| `providers`, `batch_digests`, `counts` | json | Provider versions, reviewed batch digests, written rows per operation |
-| `prune` | boolean | |
-| `document_hash`, `plan_hash` | string(71), string(68) | `sha256:…`, `sk1:…` |
-| `batches_done`, `version` | integer | Progress (committed with each batch) and row version |
-| `document` | blob, nullable | Always empty in 0.1 (reserved for the 0.2 upload flow) |
-| `error_code` | string(16), nullable | `SEED_006`, `SEED_010`, `CONFLICT_001`, `CONFLICT_002` |
-| `created_at`, `updated_at`, `expires_at`, `finished_at` | datetime | UTC |
-
-Indexes: `(scope_kind, scope_id, created_at)`, `(status, expires_at)`, `(actor_ref)`.
-
-`<prefix>seed_lease` (one row per provider and scope): primary key `(provider, scope_kind, scope_id)`, `run_id`
-string(36), `locked_until` datetime (UTC).
+MySQL 8.4 and 9.x, MariaDB 11.4, PostgreSQL 16+ and SQLite (development and tests; SQLite has no row locks). The
+database suite runs on all of them in CI.
 
 ## Optional packages
 
-| Package | What it adds | Switch |
-| --- | --- | --- |
-| `symfony/security-bundle` | `DrawKitVoter`, the role-based checker with the role hierarchy, the user identifier as actor | always on when installed |
-| `nowo-tech/audit-kit-bundle` | Audit entries in the action log | `audit.auditkit: true` (default); used only when the recorder service exists |
-| `nowo-tech/vault-bundle` | `vault:<item-uuid>` references checked against the target scope and the actor | `secrets.vault_bridge.enabled: true` |
-| `symfony/translation` | Translated console messages and pages (10 locales) | always on when installed |
-| `nowo-tech/ui-kit-bundle` ^2.74.1, `nowo-tech/form-kit-bundle` ^2.25.1, `symfony/twig-bundle`, `symfony/form`, `symfony/validator`, `symfony/security-bundle` | The import / export pages (0.2) | `ui.enabled: true` + `ui.mounts` + the routes below |
-| `symfony/messenger` | Asynchronous apply of large UI runs (`ApplySeedRun`) | `messenger.enabled: true` + a route to an async transport |
-| `symfony/scheduler` | Schedule `nowo_draw_kit` (expiry + purge) | `scheduler.enabled: true` |
-
-### UI routes (0.2)
-
-```yaml
-# config/routes/nowo_draw_kit.yaml
-nowo_draw_kit:
-    resource: .
-    type: nowo_draw_kit
-```
-
-One route set per `ui.mounts` entry, named `nowo_draw_kit_<kind>_<page>` (`index`, `export`, `schema`, `upload`,
-`runs`, `run`, `run_apply`, `run_discard`, `run_progress`). Put the prefixes (`nowo_draw_kit.ui_paths`) behind your
-firewall, e.g. `- { path: '^/developer/seeds', roles: IS_AUTHENTICATED_FULLY }`.
-
-## First provider and first run
-
-1. Write a provider ([USAGE.md](USAGE.md#writing-a-provider)) and tag it with `#[AsSeedProvider(name: '...')]`.
-2. `bin/console nowo:draw-kit:lint` (schema rules) and `bin/console nowo:draw-kit:list`.
-3. Create the seed directory the console may read: `mkdir -p config/seeds` (see `console.allowed_dirs`).
-4. Export a template, fill it, dry-run it and apply it:
-
-```bash
-bin/console nowo:draw-kit:export catalog.categories --empty --actor=admin --output=config/seeds/categories.yaml
-bin/console nowo:draw-kit:diff config/seeds/categories.yaml --actor=admin
-bin/console nowo:draw-kit:apply config/seeds/categories.yaml --yes --actor=admin
-```
-
-On a fresh install without users, use `--actor=system` (console only).
+| Package | Effect |
+| --- | --- |
+| `symfony/security-bundle` | `DrawKitVoter` (`is_granted('DRAW_REVEAL', subject)`), the logged-in user reaches the checker's `can()` |
+| `symfony/translation` | Console errors translated (`NowoDrawKitBundle` domain) |
+| `nowo-tech/audit-kit-bundle` | Audit entries in AuditKit's action log (`audit.auditkit: true`) |
+| `nowo-tech/currency-kit-bundle` | Currency codes and formatting of the budget in your templates |

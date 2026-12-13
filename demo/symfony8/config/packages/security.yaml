@@ -1,5 +1,5 @@
-# Demo only: two in-memory users (password "demo", plaintext) and the form login of the demo. The bundle's role-based
-# checker lets ROLE_ADMIN export / apply (the viewer, ROLE_USER, is refused by the guard).
+# Demo only: in-memory users (password "demo", plaintext) and the form login of the demo. Who may do what on the draw
+# is the host's access checker (App\Draw\DemoAccessChecker), reached through the bundle's voter (DRAW_* attributes).
 security:
     password_hashers:
         Symfony\Component\Security\Core\User\InMemoryUser: plaintext
@@ -7,8 +7,12 @@ security:
         demo_users:
             memory:
                 users:
-                    admin:  { password: demo, roles: [ROLE_USER, ROLE_ADMIN] }
-                    viewer: { password: demo, roles: [ROLE_USER] }
+                    org:   { password: demo, roles: [ROLE_USER] }
+                    alice: { password: demo, roles: [ROLE_USER] }
+                    bob:   { password: demo, roles: [ROLE_USER] }
+                    carol: { password: demo, roles: [ROLE_USER] }
+                    dan:   { password: demo, roles: [ROLE_USER] }
+                    eve:   { password: demo, roles: [ROLE_USER] }
     firewalls:
         dev:
             pattern: ^/(_(profiler|wdt)|css|images|js|bundles)/
@@ -25,9 +29,7 @@ security:
                 path: demo_logout
                 target: demo_home
     access_control:
-        - { path: '^/seed(/|$)', roles: IS_AUTHENTICATED_FULLY }
-        # DrawKit UI (nowo_draw_kit.ui_paths): the bundle's guard decides who may use it; the firewall needs a login.
-        - { path: '^/seeds(/|$)', roles: IS_AUTHENTICATED_FULLY }
+        - { path: '^/(organizer|reveal)(/|$)', roles: IS_AUTHENTICATED_FULLY }
         - { path: '^/', roles: PUBLIC_ACCESS }
 
 when@test:

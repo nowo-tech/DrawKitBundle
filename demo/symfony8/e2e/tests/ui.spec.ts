@@ -1,63 +1,35 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { login } from './helpers';
 
-/**
- * REQ-DEMO-013 — the DrawKit 0.2 pages: Import / export list, the upload dialog (loaded when it opens), the row error
- * of a refused file (nothing written), the diff, the apply through the confirm dialog, the history; the viewer is
- * refused by the bundle's guard.
- */
-function categories(slug: string, label: string): Buffer {
-  return Buffer.from(`provider: catalog.categories\nversion: 1\nscope: platform\nitems:\n  - { slug: ${slug}, label: ${label} }\n`);
-}
-
-test.describe('Draw Kit UI', () => {
-  test('admin uploads a file, reviews the diff and applies it', async ({ page }) => {
-    const slug = `e2e-${Date.now()}`;
-    await login(page, 'admin');
-    await page.goto('/seeds');
-    await expect(page.getByTestId('draw-kit-index')).toBeVisible();
-    await expect(page.getByTestId('draw-kit-provider-catalog.products')).toBeVisible();
-    await expect(page.getByTestId('draw-kit-provider-catalog.categories')).toBeVisible();
-    // Actions pass UiKit kinds, never icon names: the kit draws the icon of the kind (History = view, Upload = import).
-    await expect(page.getByTestId('draw-kit-history').locator('svg')).toHaveCount(1);
-    await expect(page.getByTestId('draw-kit-upload-open').locator('svg')).toHaveCount(1);
-
-    await page.getByTestId('draw-kit-upload-open').click();
-    const dialog = page.locator('dialog[open]');
-    await expect(dialog.locator('input[type=file]')).toBeAttached();
-
-    // A refused file: the row error is shown in the dialog, nothing is stored.
-    await dialog.locator('input[type=file]').setInputFiles({ name: 'bad.yaml', mimeType: 'application/yaml', buffer: categories('Not A Slug', 'X') });
-    await dialog.getByTestId('draw-kit-upload-submit').click();
-    await expect(dialog.getByTestId('draw-kit-upload-error')).toHaveCount(1);
-
-    await dialog.locator('input[type=file]').setInputFiles({ name: 'categories.yaml', mimeType: 'application/yaml', buffer: categories(slug, 'E2E') });
-    await dialog.getByTestId('draw-kit-upload-submit').click();
-    await expect(page).toHaveURL(/\/seeds\/runs\/[0-9a-f-]{36}$/);
-    await expect(page.getByTestId('draw-kit-run')).toHaveAttribute('data-status', 'planned');
-    await expect(page.getByTestId('draw-kit-diff-row')).toHaveCount(1);
-    await expect(page.getByTestId('draw-kit-diff-row')).toContainText(slug);
-
-    await page.getByTestId('draw-kit-apply').click();
-    await page.locator('dialog[open]').getByRole('button', { name: 'Apply' }).click();
-    await expect(page.getByTestId('draw-kit-run')).toHaveAttribute('data-status', 'applied');
-
-    await page.goto('/seeds/runs');
-    await expect(page.getByTestId('draw-kit-runs')).toBeVisible();
-    await expect(page.getByTestId('draw-kit-run-row-status').first()).toContainText('Applied');
+/** REQ-DEMO-013 — login errors, the forms' CSRF, the UiKit shell and an accessibility pass on every page. */
+test.describe('Draw Kit demo UI', () => {
+  test('a wrong password is refused with an error', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByLabel('Username').fill('org');
+    await page.getByLabel('Password').fill('wrong');
+    await page.getByTestId('login-form').getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('The username or password is incorrect.')).toBeVisible();
   });
 
-  test('the same file again plans no change', async ({ page }) => {
-    await login(page, 'admin');
-    await page.goto('/seeds/upload');
-    await page.locator('input[type=file]').setInputFiles({ name: 'games.yaml', mimeType: 'application/yaml', buffer: categories('games', 'Board games') });
-    await page.getByRole('button', { name: 'Check the file' }).click();
-    await expect(page.getByTestId('draw-kit-run-planned')).toContainText('0 to create, 0 to update, 0 to delete, 1 unchanged');
+  test('the organizer and reveal forms carry a CSRF token, primary action first', async ({ page }) => {
+    await login(page, 'org');
+    await page.goto('/organizer');
+    await expect(page.getByTestId('draw-form').locator('input[name$="[_token]"]')).toHaveCount(1);
+    const buttons = page.getByTestId('draw-form').locator('button, a').filter({ hasText: /Run the draw|Redo the draw|Cancel/ });
+    await expect(buttons.first()).toHaveText(/Run the draw|Redo the draw/);
+
+    await login(page, 'bob');
+    await page.goto('/reveal');
+    await expect(page.getByTestId('reveal-form').locator('input[name$="[_token]"]')).toHaveCount(1);
   });
 
-  test('the viewer is refused by the guard', async ({ page }) => {
-    await login(page, 'viewer');
-    const response = await page.goto('/seeds');
-    expect(response?.status()).toBe(403);
-  });
+  for (const path of ['/', '/login']) {
+    test(`no serious accessibility violation on ${path}`, async ({ page }) => {
+      await page.goto(path);
+      const results = await new AxeBuilder({ page }).exclude('.sf-toolbar').analyze();
+      const serious = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
+      expect(serious.map((v) => v.id)).toEqual([]);
+    });
+  }
 });

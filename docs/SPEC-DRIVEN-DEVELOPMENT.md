@@ -20,9 +20,9 @@ and **Deptrac** are the normative proof alongside the prose.
 
 | Layer | Role | Where |
 | --- | --- | --- |
-| Design contract | Provider SPI, format, schema keywords, plan hash, apply semantics, storage, access, security, configuration, worker design, tests, slices; answers and 0.1.0 deviations | [CONTRACT.md](CONTRACT.md) |
+| Design contract | Domain, algorithm, operations, storage, concurrency, access, events, privacy, configuration, releases; owner decisions and 0.1.0 deviations | [CONTRACT.md](CONTRACT.md) |
 | GitHub Spec Kit baseline | Feature spec (user scenarios, `FR-*`, `SC-*`, non-goals) and the 100 % code inventory of `src/` | [`specs/001-baseline/spec.md`](../specs/001-baseline/spec.md), [`specs/001-baseline/code-inventory.md`](../specs/001-baseline/code-inventory.md), manual in [SPEC-KIT.md](SPEC-KIT.md) |
-| Product behaviour | What integrating applications may rely on | [USAGE.md](USAGE.md), [CONFIGURATION.md](CONFIGURATION.md), [INSTALLATION.md](INSTALLATION.md), [FORMAT.md](FORMAT.md), [PLAN-HASH.md](PLAN-HASH.md), [SECURITY.md](SECURITY.md), [PRIVACY.md](PRIVACY.md) |
+| Product behaviour | What integrating applications may rely on | [USAGE.md](USAGE.md), [CONFIGURATION.md](CONFIGURATION.md), [INSTALLATION.md](INSTALLATION.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), [PRIVACY.md](PRIVACY.md) |
 | Traceability anchors | Stable `REQ-*` ids in the Makefile and CI, so PRs and issues can cite tooling behaviour | [Requirement identifiers](#requirement-identifiers) |
 | Change management | Consumer-facing deltas | [CHANGELOG.md](CHANGELOG.md), [UPGRADING.md](UPGRADING.md), [RELEASE.md](RELEASE.md) |
 
@@ -33,30 +33,26 @@ docs in the same pull request.
 
 | ID | Story | Scope | Integrator docs |
 | --- | --- | --- | --- |
-| US-01 | **As an** integrator, **I want** to expose one kind of data as a seed provider that writes through my own services or handlers **so that** seeds get the same validation, events and audit as my CRUD. | Provider SPI, `AbstractSeedProvider`, registration | [USAGE.md](USAGE.md#writing-a-provider) |
-| US-02 | **As an** operator, **I want** to export an empty template or the current rows and a JSON Schema **so that** I (or an AI) can edit a seed file safely. | Exporter, writer, schema publisher | [USAGE.md](USAGE.md#ai-editing-workflow), [FORMAT.md](FORMAT.md) |
-| US-03 | **As an** operator, **I want** a dry run that validates the whole file and shows every change with a plan hash **so that** I review before anything is written. | Reader, normaliser, planner, plan hash | [USAGE.md](USAGE.md#diff), [PLAN-HASH.md](PLAN-HASH.md) |
-| US-04 | **As an** operator, **I want** to apply exactly the reviewed plan, in batches, idempotently, with an opt-in guarded prune **so that** large files are safe and re-applying converges. | Applier, leases, digests, prune guards | [USAGE.md](USAGE.md#apply), [CONCURRENCY.md](CONCURRENCY.md) |
-| US-05 | **As a** security owner, **I want** export / apply / prune permissions per provider and scope, secrets kept out of files and every write audited **so that** a seed cannot escalate or leak. | Guard, voter, checker, event, secrets, audit | [SECURITY.md](SECURITY.md), [USAGE.md](USAGE.md#access-mapping) |
-| US-06 | **As a** platform maintainer, **I want** worker-mode safety and safe writes under contention **so that** the bundle runs on a kept-alive kernel next to live traffic. | Stateless services, write units, leases | [FRANKENPHP-WORKER-AUDIT.md](FRANKENPHP-WORKER-AUDIT.md), [CONCURRENCY.md](CONCURRENCY.md) |
-| US-07 | **As a** provider author, **I want** a shipped contract test kit **so that** my provider proves round trip, idempotency, no secrets, no escalation and row visibility. | `SeedProviderContractTestCase` | [USAGE.md](USAGE.md#contract-test-kit) |
+| US-01 | **As an** organizer, **I want** to draw who gives to whom among my group, with exclusions **so that** nobody draws themself or a forbidden person and every valid result is equally likely. | Graph, feasibility, samplers, verifier, `run()` | [USAGE.md](USAGE.md#operations), [ARCHITECTURE.md](ARCHITECTURE.md) |
+| US-02 | **As a** participant, **I want** to see only my own recipient **so that** the draw stays secret. | `revealOwn()`, directory, guard | [USAGE.md](USAGE.md#operations) |
+| US-03 | **As an** organizer, **I want** to redo a draw only on purpose and from the version I saw **so that** nobody overwrites a draw by accident. | Versions, confirmation, expected version, idempotency | [CONCURRENCY.md](CONCURRENCY.md) |
+| US-04 | **As a** security owner, **I want** deny-by-default access, no pairs in events / audit / logs and an optional cipher **so that** results do not leak. | Guard, voter, event, audit, cipher port | [SECURITY.md](SECURITY.md) |
+| US-05 | **As a** data protection officer, **I want** export, erasure and retention **so that** the draw meets GDPR. | `exportParticipantData`, `forgetParticipant`, `forgetScope`, `purge` | [PRIVACY.md](PRIVACY.md) |
+| US-06 | **As a** platform maintainer, **I want** worker-mode safety and safe writes under contention **so that** the bundle runs on a kept-alive kernel next to live traffic. | Stateless services, write units, row locks | [FRANKENPHP-WORKER-AUDIT.md](FRANKENPHP-WORKER-AUDIT.md), [CONCURRENCY.md](CONCURRENCY.md) |
 
 ## Bundle functional scope
 
-**Goal:** one structure for seeds and bulk data in Symfony: a provider per kind of data, documents validated by a JSON
-Schema, a reviewed dry run, and an idempotent batched apply through the host's own handlers.
+**Goal:** private gift-exchange draws for Symfony: uniform over every valid assignment, versioned, reveal own only.
 
-**In scope (0.1.0):** provider SPI and registration, YAML / JSON / JSON Lines reader and writer, schema lint and
-publication, planner, plan hash and batch digests, applier with leases, run history, access guard, voter and event,
-audit sink with AuditKit bridge, secret references with Vault bridge, console commands, contract test kit,
-translations ([CONTRACT.md](CONTRACT.md) slice A).
+**In scope (0.1.0):** value objects, feasibility check, rejection and exact samplers, verifier, DBAL storage with
+read-only mapping, Application operations, access guard / voter / event, events, audit sink with AuditKit bridge,
+console commands, GDPR operations, translations ([CONTRACT.md](CONTRACT.md) section 15).
 
-**Explicit non-goals:** a replacement for CRUD pages, migrations or Doctrine fixtures; direct SQL or entity writes on
-host data; a generic Doctrine entity provider; cross-instance sync, scheduled imports, AI generation inside the bundle;
-CSV / XLSX; a web UI, Messenger apply and a public JSON API in 0.1 (UI and Messenger planned for 0.2.0).
+**Explicit non-goals:** group or membership management, wish lists, notifications, money handling, controllers or a
+public HTTP API (the Twig reveal component is planned for 0.2.0).
 
 **Not in the Packagist API:** `tests/`, `demo/`, `specs/`, `.specify/`, `.cursor/` (excluded from the archive) and the
-`@internal` classes (`ExactText`). The demo is illustrative only.
+`@internal` classes (`ExactText`), and `src/Testing` is for tests only. The demo is illustrative only.
 
 ## Validating the functional spec
 
@@ -102,7 +98,7 @@ When scripted behaviour changes, update the matching anchor comment and this tab
 2. **Implement with tests**: a failing test first where practical; keep the 100 % gate, PHPStan, Deptrac, Igor and
    the worker test green.
 3. **Anchor scripts**: tooling changes keep or add their `REQ-*` comment.
-4. **Ship integrator docs**: USAGE / CONFIGURATION / FORMAT / SECURITY / CHANGELOG / UPGRADING whenever behaviour or
+4. **Ship integrator docs**: USAGE / CONFIGURATION / ARCHITECTURE / SECURITY / CHANGELOG / UPGRADING whenever behaviour or
    configuration changes; refresh `specs/001-baseline/code-inventory.md` when `src/` files change.
 
 ## Relationship to Engram

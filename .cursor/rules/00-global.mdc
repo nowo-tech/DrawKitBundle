@@ -4,20 +4,19 @@ alwaysApply: true
 ---
 
 Assume this repository is a reusable Symfony bundle: **DrawKitBundle** (`nowo-tech/draw-kit-bundle`).
-Seed data for Symfony: one provider per kind of data; export an empty template or the current rows (YAML, JSON, JSON Lines) validated by a JSON Schema, dry-run a file as a diff with a plan hash, and apply it in idempotent batches through the host's own handlers, with leases, access checks (SEED_EXPORT / SEED_APPLY / SEED_PRUNE) and audit. 0.1 = core + console + contract test kit; UI and Messenger in 0.2.
+Private gift-exchange draws for Symfony: participants as opaque host refs, exclusions, a feasibility check (perfect matching), uniform sampling with random_int() (rejection + exact DP sampler), versioned draws with confirmed redo, reveal own only, access checks (DRAW_CONFIGURE / RUN / REDO / REVEAL / VIEW_STATUS / VIEW_ALL), audit. 0.1 = operations + console, no controllers; the Twig reveal component is 0.2.
 
 Key rules of this repository:
-- `docs/CONTRACT.md` (contract v1.0 with its answers and the 0.1.0 deviations) is the design source of truth; `docs/ROADMAP.md` says which slice builds what.
+- `docs/CONTRACT.md` (contract v0.1 with the owner decisions and the 0.1.0 deviations) is the design source of truth; `docs/ROADMAP.md` says which slice builds what.
 - Standard Symfony host by default, DDD / hexagonal host opt-in: public ports are interfaces + value objects, no
   Doctrine / Symfony / HTTP / Console types in them (Deptrac: Domain, Application, Infrastructure, UI,
-  DependencyInjection, Bridge, Testing); the bundle writes its two tables through DBAL and never persists, flushes,
-  clears or resets any EntityManager; host data is written only by providers; events after commit, carrying ids.
-- Every check that can fail runs before the first write; messages and logs are static (never a value, natural key,
-  path or secret); secrets only as `vault:` references.
+  DependencyInjection, Bridge, Testing); the bundle writes its three tables through DBAL and never persists, flushes,
+  clears or resets any EntityManager; events after commit, carrying ids and counts.
+- Sampling and every check that can fail run before the write unit; messages, events, audit and logs never carry a
+  participant ref, a name or a pair; randomness only through RandomSourceInterface.
 - FrankenPHP worker mode with the kernel kept alive and NOT reset: no request / user / tenant data in service
-  properties or statics; the only memo (compiled schemas in `OpisSchemaValidator`) holds immutable data, is bounded and
-  implements `ResetInterface`.
-- Identifier columns (run ids, providers, scope kinds and ids, actors, hashes) compare exactly: binary NO PAD on MySQL / MariaDB, PHP `===` re-check of natural keys.
+  properties or statics; no memo.
+- Identifier columns (draw ids, scope kinds and ids, participant and actor refs, idempotency keys) compare exactly: binary NO PAD on MySQL / MariaDB, PHP `===`.
 - Never commit anything that looks like a credential (GitGuardian), not even in tests or demos.
 - Keep `specs/001-baseline/code-inventory.md` and the docs in sync with `src/`; 100% coverage (`make test-coverage-100`).
 

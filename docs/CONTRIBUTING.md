@@ -19,10 +19,10 @@ expected to uphold it. Please report unacceptable behavior to **hectorfranco@now
 
 1. Clone the repository and install the git hooks: `make setup-hooks`.
 2. Start the dev container: `make up` then `make install`.
-3. Run the checks: `make test`, `make test-coverage-100`, `make test-with-db` (database suite on the MySQL 8.4 service
+3. Run the checks: `make test`, `make test-coverage-100`, `make test-with-db` (database suite on the MySQL services
    of the `db` Compose profile), `make cs-check`, `make phpstan`, `make validate-phpdoc`, `make igor`,
    `make validate-translations`, `composer deptrac` (layer rules).
-4. The demo: `make -C demo up-symfony8`, `make -C demo/symfony8 seed`, then `make test-e2e` and `make demo-smoke`.
+4. The demo: `make -C demo up-symfony8`, then `make test-e2e` and `make demo-smoke`.
 5. Pre-release: `make release-check`.
 
 ## Code style
@@ -31,21 +31,21 @@ expected to uphold it. Please report unacceptable behavior to **hectorfranco@now
 - PHPStan level max with the `nowo-tech/phpstan-frankenphp` rulesets, no baseline; Rector dry run; Igor.
 - PHPDoc on every class and public method of `src/` (`make validate-phpdoc`), in **English**, like every Markdown file.
 - `declare(strict_types=1)` everywhere; `final` and `readonly` by default; Domain types never name Symfony, Doctrine
-  or HTTP classes (Deptrac checks it, [ARCHITECTURE.md](ARCHITECTURE.md#architecture-checks)).
-- Messages and logs are static: never put a value from a seed file, a natural key, a path or a secret in an exception
-  message or a log record.
+  or HTTP classes (Deptrac checks it, [ARCHITECTURE.md](ARCHITECTURE.md#layers)).
+- Messages and logs are static: never put a participant ref, a name or a giver / recipient pair in an exception
+  message, an event, an audit entry or a log record.
 
 ## Tests
 
 - Suites: `Unit`, `Integration` (kernel, console, security, DI, worker) and `Database`
   (`vendor/bin/phpunit --testsuite Database`). The database suite runs on SQLite by default and on a server with
-  `NOWO_TEST_DATABASE_URL` (`make test-with-db`); CI runs it on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL. The
-  two-connection lease and lock tests need a server.
+  `NOWO_TEST_DATABASE_URL` (`make test-with-db`); CI runs it on SQLite, MySQL 8.4, MySQL 9.x, MariaDB 11.4 and PostgreSQL 17. The
+  two-connection lock tests need a server.
 - Coverage of `src/` (including `src/Testing`) stays at 100 % (`make test-coverage-100`).
-- The worker test (`tests/Integration/Worker`) must stay green: one kernel, 1 000 mixed requests, two actors, flat
+- The worker test (`tests/Integration/Worker`) must stay green: one kernel, many requests, no leaked grant, flat
   memory.
-- A change to `PlanHasher` or `CanonicalJson` changes every plan hash: update the vectors of
-  [PLAN-HASH.md](PLAN-HASH.md) and treat it as a breaking change.
+- The uniformity tests (`tests/Unit/Application/UniformityTest`) must stay green: any change to the samplers keeps
+  every valid assignment equally likely.
 - Every file added, moved or removed under `src/` updates `specs/001-baseline/code-inventory.md` in the same pull
   request.
 

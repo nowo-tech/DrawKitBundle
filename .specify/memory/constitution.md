@@ -5,7 +5,7 @@
 ### I. Documented integrator contract
 Product behaviour lives in `docs/CONTRACT.md` (contract v1.0: owner answers Q-SK-1 … 14 and Beacon answers QB-SK-1 … 6
 of 2026-11-24, plus the accepted 0.1.0 deviations), `specs/001-baseline/spec.md`, `docs/SPEC-DRIVEN-DEVELOPMENT.md`
-and the integrator docs (`USAGE.md`, `CONFIGURATION.md`, `FORMAT.md`, `PLAN-HASH.md`). The code is the reference for
+and the integrator docs (`USAGE.md`, `CONFIGURATION.md`, `ARCHITECTURE.md`, `PRIVACY.md`). The code is the reference for
 0.1.0; demos are illustrative unless promoted in the spec.
 
 ### II. Spec-first, test-proven
@@ -21,25 +21,24 @@ GitHub Spec Kit is initialized with **Cursor Agent** (`cursor-agent`, scripts `s
 `.cursor/skills/speckit-*`.
 
 ### V. Symfony compatibility
-Follow the PHP (`>=8.2 <8.6`) and Symfony (`^7.4 || ^8.0`) ranges of `composer.json` and the README badges.
+Follow the PHP (`>=8.2 <8.7`) and Symfony (`^7.4 || ^8.0`) ranges of `composer.json` and the README badges.
 
 ### VI. Standard by default, DDD opt-in
-Works out of the box in a standard Symfony project (`AbstractSeedProvider`, role-based access, default resolvers);
-usable from a strict DDD / hexagonal host (`SeedProviderInterface` without base class, own resolvers and checker, XML
-mapping, separate entity manager). Public contracts are interfaces and value objects without Symfony, Doctrine or
+Works out of the box in a standard Symfony project (`DrawOperationsInterface`, identity directory, default resolver,
+the host's checker); usable from a strict DDD / hexagonal host (own directory, scope resolver, checker, cipher, audit
+sink, XML mapping, separate entity manager). Public contracts are interfaces and value objects without Symfony, Doctrine or
 HTTP types; layers are checked by Deptrac. Both host kinds are tested.
 
-### VII. Writes through the host, exact and fail closed
-The bundle never writes host data itself: providers write through the host's handlers inside the bundle's batch
-transaction. The bundle never persists, flushes, clears or resets an entity manager (DBAL only). Every check that can
-fail runs before the first write; plans are bound by a plan hash and batch digests; re-applying converges.
-Identifiers compare byte for byte; secrets leave only as vault references; access is denied by default (prune: nobody);
-messages and logs never carry values.
+### VII. Uniform, private, exact and fail closed
+Draws are uniform over every valid assignment (CSPRNG only, proven by chi-square tests); infeasible setups fail
+before any random draw; a version is written whole under the draw's row lock and a redo needs confirmation and the
+expected version. The bundle never persists, flushes, clears or resets an entity manager (DBAL only). Identifiers
+compare byte for byte; access is denied by default; a participant sees only their own recipient; events, audit and
+logs never carry a pair.
 
 ### VIII. Worker-safe
-FrankenPHP worker mode with the kernel kept alive and not reset: no request, user or tenant state in services; the one
-memo (compiled schemas) is bounded and resettable; a 1 000-request worker test proves flat memory and no leak between
-two actors.
+FrankenPHP worker mode with the kernel kept alive and not reset: no request, user or tenant state in services and no memo; a
+worker test proves flat memory and no grant leaking between requests.
 
 ## Governance
 Amendments update this file, the baseline spec when principles affect behavior, and `docs/CHANGELOG.md` when

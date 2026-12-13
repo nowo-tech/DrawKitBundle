@@ -6,7 +6,7 @@ COMPOSE_BIN := $(shell docker compose version >/dev/null 2>&1 && echo "docker co
 COMPOSE     := $(COMPOSE_BIN) -f $(COMPOSE_FILE)
 SERVICE_PHP := php
 
-.PHONY: help up down restart build install shell logs setup db-schema cache-clear update-bundle update-deps ensure-up test test-coverage verify release-check seed test-e2e demo-screenshots
+.PHONY: help up down restart build install shell logs setup db-schema cache-clear update-bundle update-deps ensure-up test test-coverage verify release-check test-e2e demo-screenshots reset-draw
 
 help:
 	@echo "Draw Kit Bundle Demo - Symfony 8"
@@ -23,11 +23,11 @@ help:
 	@echo "  make update-bundle Update bundle from path repo"
 	@echo "  make update-deps  composer update in a one-off container (REQ-MAKE-008)"
 	@echo "  make restart      Restart containers"
-	@echo "  make test         Lint the container, the Twig templates and the seed providers"
+	@echo "  make test         Lint the container and the Twig templates"
 	@echo "  make release-check update-bundle, test and the HTTP 200 check (REQ-DEMO-007)"
 	@echo "  make test-coverage Same as test (the demo has no PHPUnit suite)"
 	@echo "  make verify       HTTP 200 on / (demo must be up)"
-	@echo "  make seed         Apply config/seeds (YAML + JSON Lines) with seed:apply --actor=admin (idempotent)"
+	@echo "  make reset-draw   Delete the draw of the demo plan (fresh start for e2e / screenshots)"
 	@echo "  make test-e2e     Playwright e2e against the running demo (official Playwright image, REQ-DEMO-013)"
 	@echo "  make demo-screenshots Refresh docs/images/demo/*.webp from the running demo"
 	@echo ""
@@ -104,7 +104,6 @@ update-bundle: ensure-up
 test: ensure-up
 	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console lint:container
 	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console lint:twig templates
-	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console seed:lint
 
 # REQ-MAKE-003: the demo has no PHPUnit suite, so coverage is the same lint.
 test-coverage: test
@@ -115,18 +114,19 @@ verify:
 	code=$$(curl -sL -o /dev/null -w "%{http_code}" "http://127.0.0.1:$$PORT/" 2>/dev/null || echo 000); \
 	if [ "$$code" != "200" ]; then echo "verify failed (HTTP $$code)"; exit 1; fi; echo "verify OK (HTTP $$code)"
 
-# The demo data: categories + products (multi-document YAML), then more products (JSON Lines). Idempotent.
-seed: ensure-up
-	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console seed:apply config/seeds/catalog.yaml --yes --actor=admin
-	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console seed:apply config/seeds/products-extra.jsonl --yes --actor=admin
-
 # REQ-DEMO-007: the release check syncs the bundle before it tests.
 release-check: update-bundle test verify
 
 # REQ-DEMO-013: Playwright in the official image (no Node on the host); the demo must be up (make up).
 PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.64.0-jammy
 
-test-e2e: verify seed
+# A fresh draw for the e2e run: drops the draw of the demo plan (the tables stay).
+reset-draw: ensure-up
+	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console dbal:run-sql "DELETE FROM nowo_draw_assignment" >/dev/null
+	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console dbal:run-sql "DELETE FROM nowo_draw_version" >/dev/null
+	$(COMPOSE) exec -T $(SERVICE_PHP) php bin/console dbal:run-sql "DELETE FROM nowo_draw" >/dev/null
+
+test-e2e: verify reset-draw
 	@mkdir -p e2e/node_modules
 	@PORT=$$(grep -E '^PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); PORT=$${PORT:-8271}; \
 	docker run --rm --network host \
@@ -136,7 +136,7 @@ test-e2e: verify seed
 		$(PLAYWRIGHT_IMAGE) \
 		bash -lc 'npm ci --no-fund --no-audit && npx playwright test --project=chromium --workers=2'
 
-demo-screenshots: verify seed
+demo-screenshots: verify reset-draw
 	@mkdir -p ../../docs/images/demo e2e/node_modules
 	@PORT=$$(grep -E '^PORT=' .env 2>/dev/null | cut -d= -f2 | tr -d '\r'); PORT=$${PORT:-8271}; \
 	docker run --rm --network host \
