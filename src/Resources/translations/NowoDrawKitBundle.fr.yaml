@@ -1,0 +1,16 @@
+# NowoDrawKitBundle translations (fr): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'Une valeur n''est pas valide.'
+    DRAW_001: 'Un tirage nécessite entre 2 participants et le maximum autorisé.'
+    DRAW_002: 'Les participants ou les exclusions ne sont pas valides.'
+    DRAW_003: 'Aucun tirage valide n''existe avec ces exclusions ; rien n''a été enregistré.'
+    DRAW_004: 'Le tirage est trop contraint ; retirez des exclusions. Rien n''a été enregistré.'
+    DRAW_005: 'Le tirage a déjà un résultat : confirmez que vous voulez le refaire.'
+    DRAW_006: 'Le tirage a changé entre-temps ; rechargez-le et réessayez.'
+    DRAW_007: 'Aucune attribution à révéler.'
+    DRAW_008: 'Cette clé de requête a déjà servi pour un autre tirage.'
+    ACCESS_001: 'Le tirage n''existe pas ou n''est pas visible.'
+    ACCESS_002: 'Accès refusé.'
+    CONFLICT_001: 'La base de données a refusé l''écriture à cause d''un conflit de verrou ; rien n''a été enregistré. Réessayez plus tard.'
+    CONFLICT_002: 'La base de données a refusé l''écriture à cause d''un conflit de verrou après l''enregistrement ; rechargez le tirage.'

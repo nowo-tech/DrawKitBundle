@@ -1,0 +1,16 @@
+# NowoDrawKitBundle translations (es): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'Un valor no es válido.'
+    DRAW_001: 'Un sorteo necesita entre 2 participantes y el máximo permitido.'
+    DRAW_002: 'Los participantes o las exclusiones no son válidos.'
+    DRAW_003: 'No existe un sorteo válido con estas exclusiones; no se ha guardado nada.'
+    DRAW_004: 'El sorteo tiene demasiadas restricciones; quita alguna exclusión. No se ha guardado nada.'
+    DRAW_005: 'El sorteo ya tiene resultado: confirma que quieres repetirlo.'
+    DRAW_006: 'El sorteo ha cambiado mientras tanto; recárgalo y vuelve a intentarlo.'
+    DRAW_007: 'No hay ninguna asignación que mostrar.'
+    DRAW_008: 'Esta clave de petición ya se usó para otro sorteo.'
+    ACCESS_001: 'El sorteo no existe o no es visible.'
+    ACCESS_002: 'Acceso denegado.'
+    CONFLICT_001: 'La base de datos ha rechazado la escritura por un conflicto de bloqueo; no se ha guardado nada. Inténtalo más tarde.'
+    CONFLICT_002: 'La base de datos ha rechazado la escritura por un conflicto de bloqueo después de guardar; recarga el sorteo.'
