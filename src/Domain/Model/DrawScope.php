@@ -11,7 +11,7 @@ use function preg_match;
 
 /**
  * What a draw belongs to in the host (contract section 5.1): a kind (`\A[a-z][a-z0-9_]{0,31}\z`) and an id (1–128
- * bytes of exact text). Quedamos: `plan` + the plan UUID.
+ * bytes of exact text). First consumer app: `plan` + the plan UUID.
  */
 final readonly class DrawScope implements Stringable
 {

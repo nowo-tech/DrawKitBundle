@@ -8,7 +8,7 @@ use Nowo\DrawKitBundle\Domain\Model\DrawScope;
 
 /**
  * The demo group: one plan (`plan:demo`), its five members and the organizer. In a real host this is the host's own
- * membership data (Quedamos: the plan members).
+ * membership data (first consumer app: the plan members).
  */
 final class DemoGroup
 {

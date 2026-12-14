@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { MEMBERS, login, reveal, runDraw } from './helpers';
 
 /**
- * REQ-DEMO-013 — Quedamos P-08 on the demo: the organizer runs a five-person draw, each member reveals only their own
+ * REQ-DEMO-013 — the first consumer app's P-08 on the demo: the organizer runs a five-person draw, each member reveals only their own
  * recipient (never themself, all different), a member cannot run the draw, a redo needs the confirmation and makes a
  * new version that the members see. The demo database starts empty (make reset-draw), so the steps run in order.
  */

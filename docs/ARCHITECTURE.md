@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Layers](#layers)
+- [Architecture checks](#architecture-checks)
 - [Flow of a run](#flow-of-a-run)
 - [Feasibility](#feasibility)
 - [Sampling](#sampling)
@@ -25,6 +26,8 @@ src/Infrastructure/Symfony/     configuration tree, services, compiler passes, g
 src/Bridge/AuditKit/            AuditKit audit sink
 src/Testing/                    SeededRandomSource (host and bundle tests only)
 ```
+
+## Architecture checks
 
 `deptrac.yaml` enforces the layers with `--fail-on-uncovered` (REQ-ARCH-002): Domain depends on nothing but PSR
 interfaces it declares; Application on Domain and PSR; Infrastructure on Doctrine, Symfony and transaction-doctrine;

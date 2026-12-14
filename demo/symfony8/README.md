@@ -7,7 +7,7 @@ make reset-draw  # delete the draw of the demo plan (fresh start)
 make down
 ```
 
-Bundle 0.1.0 has no controllers or pages: like a real host (Quedamos `PUT /plans/{id}/draw` and
+Bundle 0.1.0 has no controllers or pages: like a real host (first consumer app: `PUT /plans/{id}/draw` and
 `GET /plans/{id}/draw/me`), the demo exposes the bundle's application operations (`DrawOperationsInterface`) on its own
 routes, with its own access mapping and participant directory:
 

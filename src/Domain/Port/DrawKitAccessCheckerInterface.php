@@ -10,7 +10,7 @@ use Nowo\DrawKitBundle\Domain\Model\ActorRef;
 
 /**
  * The house access checker (REQ-UI-002, contract section 9): the host maps who may configure, run, redo, reveal and
- * view a draw (Quedamos: organizer ⇒ configure / run / redo / view status; member ⇒ view status / reveal). The
+ * view a draw (first consumer app: organizer ⇒ configure / run / redo / view status; member ⇒ view status / reveal). The
  * default denies everything (Q-DK-10). `$user` is the host's security user or null.
  */
 interface DrawKitAccessCheckerInterface

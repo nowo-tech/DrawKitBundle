@@ -151,7 +151,7 @@ and `make demo-screenshots`. See [docs/DEMO-FRANKENPHP.md](docs/DEMO-FRANKENPHP.
 - Unit, architecture, integration and database suites (PHPUnit): value objects, the graph, Hopcroft–Karp against the
   exact count on random exclusion sets, both exact samplers, property tests over many seeds and n = 2…40,
   **chi-square uniformity tests** (the 9 derangements of 4 people, two couples, the 24 single cycles of 5 people, the
-  rejection and exact samplers alone and mixed, and the production `random_int()` source), the Quedamos P-08 scenario,
+  rejection and exact samplers alone and mixed, and the production `random_int()` source), the first consumer app's P-08 scenario,
   idempotency, cipher, erasure, export and purge, the console commands, the guard / voter / event, the container
   wiring of a standard and a DDD host, a worker test (one kernel, many requests, no leaked grant, flat memory) and a
   source rule banning weak random functions and ORM writes. The database suite runs on SQLite and, in CI, on MySQL 8.4,

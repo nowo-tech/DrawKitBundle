@@ -31,7 +31,7 @@ REQ-TEST-011), `make test-e2e` (Playwright, demo running) and `make demo-screens
 ## What the demo shows
 
 0.1.0 has no controllers or pages of its own (Q-DK-8), so the demo is a host that exposes the bundle's application
-operations on its own routes, the way Quedamos maps `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`:
+operations on its own routes, the way the first consumer app maps `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`:
 
 - **Host ports** (`src/Draw`): `DemoAccessChecker` (the organizer `org` configures, runs, redoes and views the status;
   the members reveal their own recipient and view the status; nobody views every pair; the console only reads the

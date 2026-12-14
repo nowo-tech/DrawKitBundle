@@ -11,7 +11,7 @@ use function str_starts_with;
 
 /**
  * An opaque host reference of a participant (contract section 5.1): 1–128 bytes of exact text, compared with `===`.
- * The host decides what it means (Quedamos: an account or membership UUID) and resolves display names itself.
+ * The host decides what it means (first consumer app: an account or membership UUID) and resolves display names itself.
  */
 final readonly class ParticipantRef implements Stringable
 {

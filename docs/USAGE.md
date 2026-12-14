@@ -17,7 +17,7 @@
 
 | Term | Meaning |
 | --- | --- |
-| Scope | `DrawScope(kind, id)`: what the draw belongs to in your application (Quedamos: `plan:<uuid>`). One draw per scope by default |
+| Scope | `DrawScope(kind, id)`: what the draw belongs to in your application (first consumer app: `plan:<uuid>`). One draw per scope by default |
 | Participant | `ParticipantRef`: an opaque reference of your application (user id, membership id), 1–128 bytes, compared byte for byte. The bundle never sees names |
 | Actor | `ActorRef`: who calls the operation (`system` is reserved for the console) |
 | Version | Each run stores a complete version; a redo supersedes it. Only the current version can be revealed |

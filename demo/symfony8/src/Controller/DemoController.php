@@ -40,7 +40,7 @@ use function is_string;
 use function sprintf;
 
 /**
- * Demo pages. Bundle 0.1.0 has no controllers: like Quedamos' `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`,
+ * Demo pages. Bundle 0.1.0 has no controllers: like the first consumer app's `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`,
  * the host exposes the bundle's application operations ({@see DrawOperationsInterface}) on its own routes, with its own
  * access mapping ({@see \App\Draw\DemoAccessChecker}) and participant directory.
  */

@@ -31,7 +31,7 @@ expected to uphold it. Please report unacceptable behavior to **hectorfranco@now
 - PHPStan level max with the `nowo-tech/phpstan-frankenphp` rulesets, no baseline; Rector dry run; Igor.
 - PHPDoc on every class and public method of `src/` (`make validate-phpdoc`), in **English**, like every Markdown file.
 - `declare(strict_types=1)` everywhere; `final` and `readonly` by default; Domain types never name Symfony, Doctrine
-  or HTTP classes (Deptrac checks it, [ARCHITECTURE.md](ARCHITECTURE.md#layers)).
+  or HTTP classes (Deptrac checks it, [ARCHITECTURE.md](ARCHITECTURE.md#architecture-checks)).
 - Messages and logs are static: never put a participant ref, a name or a giver / recipient pair in an exception
   message, an event, an audit entry or a log record.
 

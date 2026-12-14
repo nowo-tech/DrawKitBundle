@@ -13,7 +13,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 use function in_array;
 
 /**
- * Host access mapping (`nowo_draw_kit.security.access_checker`), Quedamos style: the organizer configures, runs, redoes
+ * Host access mapping (`nowo_draw_kit.security.access_checker`), first consumer app style: the organizer configures, runs, redoes
  * and views the status; members reveal their own recipient and view the status; nobody views every pair (DRAW_VIEW_ALL
  * stays off); the console (`system`) may only read the status. Everything else is denied.
  */

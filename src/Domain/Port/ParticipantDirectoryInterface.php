@@ -10,7 +10,7 @@ use Nowo\DrawKitBundle\Domain\Model\ParticipantRef;
 
 /**
  * The host's link between actors and participants (`participant_directory`, optional). The default treats the actor
- * ref as the participant ref and accepts every participant; Quedamos maps an account to its membership in the plan.
+ * ref as the participant ref and accepts every participant; the first consumer app maps an account to its membership in the plan.
  */
 interface ParticipantDirectoryInterface
 {

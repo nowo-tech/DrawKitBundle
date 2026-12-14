@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\DrawKitBundle\Tests\Integration\Database;
 
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\DBAL\Exception\LockWaitTimeoutException;
 use Nowo\DrawKitBundle\Application\DrawKitSettings;
 use Nowo\DrawKitBundle\Application\DrawOperations;
@@ -31,6 +32,8 @@ final class ConcurrencyTest extends DatabaseTestCase
             self::markTestSkipped('Needs a database server (NOWO_TEST_DATABASE_URL).');
         }
         parent::setUp();
+        // Both sides give up a lock wait after one second (PostgreSQL has no default limit, MySQL waits 50 s).
+        TestDatabase::shortLockWait($this->connection);
         $this->other = TestDatabase::connection();
         TestDatabase::shortLockWait($this->other);
     }
@@ -58,8 +61,9 @@ final class ConcurrencyTest extends DatabaseTestCase
         try {
             $operations->run(new DrawRequest($draw->id, $people, self::actor('org'), 1, true));
             self::fail('The lock was not taken.');
-        } catch (LockWaitTimeoutException) {
-            self::addToAssertionCount(1);
+        } catch (DriverException $e) {
+            // MySQL / MariaDB: LockWaitTimeoutException; PostgreSQL: SQLSTATE 55P03 (lock_timeout).
+            self::assertTrue($e instanceof LockWaitTimeoutException || $e->getSQLState() === '55P03');
         }
         if ($this->connection->isTransactionActive()) {
             $this->connection->rollBack();

@@ -55,7 +55,7 @@ use function sort;
 use function str_contains;
 
 /**
- * The operations end to end on the database (contract sections 7, 8, 12, 13; Quedamos P-08).
+ * The operations end to end on the database (contract sections 7, 8, 12, 13; the first consumer app's P-08).
  */
 final class DrawOperationsTest extends DatabaseTestCase
 {

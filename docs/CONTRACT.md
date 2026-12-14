@@ -23,7 +23,7 @@ built on `feat/0.1.0` with the deviations of section 18.
 - [13. Tests (100 % line coverage, REQ-TEST-003)](#13-tests-100--line-coverage-req-test-003)
 - [14. Configuration (full tree, defaults)](#14-configuration-full-tree-defaults)
 - [15. Releases](#15-releases)
-- [16. Quedamos adoption notes](#16-quedamos-adoption-notes)
+- [16. First consumer app adoption notes](#16-first-consumer-app-adoption-notes)
 - [17. Owner decisions (Q-DK, 2026-12-13)](#17-owner-decisions-q-dk-2026-12-13)
 - [18. 0.1.0 deviations from this contract](#18-010-deviations-from-this-contract)
 
@@ -43,7 +43,7 @@ built on `feat/0.1.0` with the deviations of section 18.
 7. Access through the house pattern: `DrawKitAccessCheckerInterface::can()` / `canForActor()`, a `DRAW_ACCESS_CHECK`
    event and a guard; deny by default for anything not mapped.
 8. Events and audit carry ids, versions and counts, **never a giver/recipient pair**.
-9. No HTTP API and no own front-end in 0.1: Application operations the host exposes on its own routes (Quedamos
+9. No HTTP API and no own front-end in 0.1: Application operations the host exposes on its own routes (the first consumer app
    `/api/v1/plans/{planId}/draw` and `/draw/me`); optional Twig reveal component in 0.2 (Q-DK-8).
 10. House bars from the first PR: REQ-ARCH-001 / 002, REQ-RUNTIME-002 / 003, REQ-SEC-004 / 005 / 006, REQ-UI-002 / 003
     (0.2), 7 locales, PHPStan max, 100 % coverage, standard + DDD hosts; immediate security audit before 0.1.0.
@@ -52,22 +52,22 @@ built on `feat/0.1.0` with the deviations of section 18.
 
 | Source | What was read |
 | --- | --- |
-| Quedamos `docs/kit/producto.md` | Q-10 (group, date, optional budget, 2+ people, unique recipient, no self, own result only, redo with confirmation invalidates), rule "Fisher–Yates con generador seguro y repetir si hay autoasignación; versión completa en una transacción; revelación a petición, nunca en la carga general" |
-| Quedamos `docs/kit/arquitectura.md` | Context GiftExchange (Draw, DrawVersion, Assignment), "una asignación por participante y versión", permission table (only organizer configures / redoes; reveal own only, organizer included) |
-| Quedamos `docs/kit/pruebas.md` | P-08 (five members, unique recipient ≠ self, foreign result blocked, redo invalidates; property test + API isolation test) |
-| Quedamos `docs/api/openapi.json` | `PUT /api/v1/plans/{planId}/draw` (`memberIds` ≥ 2 unique, `budgetCents`, `drawDate`, `confirmRedraw`, `If-Match` required; 200 `{version, participantCount}`), `GET …/draw/me` (200 `{version, recipientName}`) |
-| Quedamos `mockup/index.html` | `drawPairs()` (Math.random shuffle, then each person gives to the next: always one single cycle), `drawReveal()` (demo lets anyone pick "Soy…") |
-| House rules | `BUNDLES_FULL_SPECS_DETAILS.md` (REQ-ARCH-001/002, REQ-RUNTIME-002/003, REQ-UI-002/003, REQ-SEC-004/005/006, REQ-TEST-003), `BUNDLES_FIX_RULES.md`, `.uic-work/AGENT-HOUSE-RULES.md`, SeedKit contract (format, access pattern, `canForActor`) |
+| First consumer app, product spec | Q-10 (group, date, optional budget, 2+ people, unique recipient, no self, own result only, redo with confirmation invalidates), rule "Fisher–Yates con generador seguro y repetir si hay autoasignación; versión completa en una transacción; revelación a petición, nunca en la carga general" |
+| First consumer app, architecture | Context GiftExchange (Draw, DrawVersion, Assignment), "una asignación por participante y versión", permission table (only organizer configures / redoes; reveal own only, organizer included) |
+| First consumer app, test plan | P-08 (five members, unique recipient ≠ self, foreign result blocked, redo invalidates; property test + API isolation test) |
+| First consumer app, OpenAPI | `PUT /api/v1/plans/{planId}/draw` (`memberIds` ≥ 2 unique, `budgetCents`, `drawDate`, `confirmRedraw`, `If-Match` required; 200 `{version, participantCount}`), `GET …/draw/me` (200 `{version, recipientName}`) |
+| First consumer app, HTML mockup | `drawPairs()` (Math.random shuffle, then each person gives to the next: always one single cycle), `drawReveal()` (demo lets anyone pick "Soy…") |
+| House rules | `BUNDLES_FULL_SPECS_DETAILS.md` (REQ-ARCH-001/002, REQ-RUNTIME-002/003, REQ-UI-002/003, REQ-SEC-004/005/006, REQ-TEST-003), `BUNDLES_FIX_RULES.md`, the house agent rules, SeedKit contract (format, access pattern, `canForActor`) |
 
 ## 0. Findings that shaped the contract
 
 | # | Finding | Effect |
 |---|---|---|
-| F1 | The mockup `drawPairs()` shuffles and links each person to the next: every result is **one single cycle**. Only (n−1)! of the !n derangements can come out (n = 5: 24 of 44), so it is not uniform over valid assignments, and it uses `Math.random` | Contract samples uniform derangements (§6). "Single cycle" is offered as an explicit mode, not the default (Q-DK-1). Quedamos must not port the mockup code |
+| F1 | The mockup `drawPairs()` shuffles and links each person to the next: every result is **one single cycle**. Only (n−1)! of the !n derangements can come out (n = 5: 24 of 44), so it is not uniform over valid assignments, and it uses `Math.random` | Contract samples uniform derangements (§6). "Single cycle" is offered as an explicit mode, not the default (Q-DK-1). The first consumer app must not port the mockup code |
 | F2 | Rejection sampling over uniform permutations is exactly uniform on the accepted set, but with exclusions the acceptance rate can be tiny (one valid assignment out of n!) | Feasibility check first; bounded attempts; exact DP sampler for n ≤ 16 when rejection runs out; else a typed "too constrained" error, nothing written (§6.3, Q-DK-2) |
 | F3 | With n = 2 the result is known to both; with n = 3 the two derangements are both 3-cycles, so knowing your own recipient reveals the whole draw | Documented; `DrawResult::inferable` flag (n ≤ 3) so the host can warn the organizer; minimum stays 2 as Q-10 says (Q-DK-5) |
 | F4 | The OpenAPI returns `recipientName`; a bundle only knows opaque refs | Reveal returns `ParticipantRef` + version; the host resolves the display name (and must not reveal more than that) |
-| F5 | The OpenAPI has no read endpoint for the draw's public state (version, participant count, budget, date, drawn at) and no field for exclusions | Bundle offers `status()` (no pairs) and exclusions in the run command; Quedamos decides whether to add them (findings list in the report) |
+| F5 | The OpenAPI has no read endpoint for the draw's public state (version, participant count, budget, date, drawn at) and no field for exclusions | Bundle offers `status()` (no pairs) and exclusions in the run command; the first consumer app decides whether to add them (findings list in the report) |
 | F6 | `PUT …/draw` already requires `If-Match` | Maps to the expected-version check of §8 (ETag = `"draw-<id>-v<n>"`) |
 | F7 | Storage of pairs is plain data: anyone with database access reads the whole draw | Optional `AssignmentCipherInterface` port (Q-DK-4); default plain, documented |
 
@@ -95,7 +95,7 @@ HTTP API or MCP tools (Q-DK-8); docs never compare with other products.
 ## 3. Shape
 
 ```
-  Host (Quedamos, any Symfony app)
+  Host (first consumer app, any Symfony app)
   ports: DrawScopeResolverInterface · DrawKitAccessCheckerInterface · ParticipantDirectoryInterface (optional)
          AssignmentCipherInterface (optional) · DrawAuditSinkInterface
   ────────────────────────────────────────────────────────────────────────────────────────────
@@ -120,7 +120,7 @@ src/Bridge/AuditKit/
 src/Testing/                    SeededRandomSource (tests only, Deptrac layer "Testing")
 ```
 
-- Deptrac strict (`deptrac.yaml` from `.uic-work/deptrac-pilot/TEMPLATE.md`), `--fail-on-uncovered`; Domain has no
+- Deptrac strict (`deptrac.yaml` from the house Deptrac template), `--fail-on-uncovered`; Domain has no
   Symfony / Doctrine / HTTP types (rule 3 strict, no edge exception).
 - `tests/Architecture`: no `persist(`, `flush(`, `clear(`, `resetManager(` in `src/`; no `rand(`, `mt_rand(`,
   `shuffle(`, `array_rand(`, `uniqid(`, `lcg_value(` anywhere in `src/` (only `RandomSourceInterface`).
@@ -134,8 +134,8 @@ src/Testing/                    SeededRandomSource (tests only, Deptrac layer "T
 | VO | Rule |
 |---|---|
 | `DrawId` | UUID v7 |
-| `DrawScope` | `kind` `\A[a-z][a-z0-9_]{0,31}\z` + `id` 1–128 bytes UTF-8, no control / format chars, no edge whitespace; Quedamos: `plan:<uuid>` |
-| `ParticipantRef` | 1–128 bytes, same rules; compared with `===`; host decides the meaning (Quedamos: account UUID or membership UUID, QA-1 in the report) |
+| `DrawScope` | `kind` `\A[a-z][a-z0-9_]{0,31}\z` + `id` 1–128 bytes UTF-8, no control / format chars, no edge whitespace; First consumer app: `plan:<uuid>` |
+| `ParticipantRef` | 1–128 bytes, same rules; compared with `===`; host decides the meaning (first consumer app: account UUID or membership UUID, QA-1 in the report) |
 | `ActorRef` | same rules; `system` reserved for console |
 | `Money` | `int minor` ≥ 0 ≤ 10^12 + `string currency` ISO 4217 `\A[A-Z]{3}\z` (no float) |
 | `ExchangeDate` | `Y-m-d` calendar date (no time, no zone) |
@@ -240,7 +240,7 @@ SingleCycle forms one cycle. A violation is a bug: `LogicException`, nothing wri
 | `viewAll(DrawId, ActorRef)` | `DRAW_VIEW_ALL` (off unless Q-DK-3 enables it) | Full list for an organizer when the host allows it; audited every time |
 | `forgetParticipant(ParticipantRef)` | console / host eraser | §12 |
 
-Reveal is a separate call by design: the host must expose it on its own route (Quedamos `GET …/draw/me`) answered
+Reveal is a separate call by design: the host must expose it on its own route (first consumer app: `GET …/draw/me`) answered
 with `Cache-Control: no-store, private` and never embed it in the plan payload. The 0.2 Twig component renders a
 "Reveal" button that fetches it on click (no pair in the initial HTML).
 
@@ -254,7 +254,7 @@ with `Cache-Control: no-store, private` and never embed it in the plan payload. 
 | `nowo_draw_version` | PK `(draw_id, number)`; `participant_count`; `participants_digest`; `exclusions_digest`; `algorithm`; `attempts`; `status`; `drawn_by`; `drawn_at`; `superseded_at`; `idempotency_key` nullable, unique `(draw_id, idempotency_key)` |
 | `nowo_draw_assignment` | PK `(draw_id, version, giver_ref)`; unique `(draw_id, version, recipient_ref)`; `CHECK (giver_ref <> recipient_ref)` when not encrypted; `revealed_at` nullable; refs binary NO PAD |
 
-The two unique keys make "one assignment per participant and version" (Quedamos architecture) and "unique recipient"
+The two unique keys make "one assignment per participant and version" (first consumer app architecture) and "unique recipient"
 database invariants; the CHECK backs "no self". Exclusions are not stored (only their digest), Q-DK-9.
 
 ### 8.2 Run write unit
@@ -295,7 +295,7 @@ nowo_draw_kit:
   `organizer_can_view_all: true`.
 - `DrawAccessCheckEvent` (action, subject, actor) can `grant()` / `deny()`; `DrawKitVoter` exposes the attributes.
 - Console has no token: `canForActor(system, …)` + event with channel console; only status / forget / purge.
-- Quedamos mapping: organizer ⇒ configure / run / redo / view status; member ⇒ view status / reveal; guest ⇒ nothing.
+- First consumer app mapping: organizer ⇒ configure / run / redo / view status; member ⇒ view status / reveal; guest ⇒ nothing.
   Non-participant asking `revealOwn` ⇒ `DRAW_007` 404 (do not tell "you are not in the draw" apart from "no draw").
 
 ## 10. Events and audit
@@ -376,7 +376,7 @@ could become a provider-backed setting later if a host needs it per group.
 | 0.2.0 | Twig reveal component (UiKit + FormKit, CSRF, on-click fetch), optional cipher bridge (DoctrineEncrypt or Vault) | Batch audit |
 | 1.0.0 | `bundle-req-audit` 100 % + SEC-004 | — |
 
-## 16. Quedamos adoption notes
+## 16. First consumer app adoption notes
 
 - Map `PUT /api/v1/plans/{planId}/draw` to `configure` + `run` (`If-Match` → `expectedVersion`, `confirmRedraw`
   → `confirmRedraw`, `memberIds` → participant refs, `budgetCents` → `Money` with the plan currency, `drawDate` →
@@ -412,7 +412,7 @@ could become a provider-backed setting later if a host needs it per group.
 | §8.2 replays with `ResetBetweenAttemptsInterface` | transaction-doctrine write unit replays (`transaction.max_replays`, default 3); the sample is computed before the unit and re-used | Same behaviour through the house write-unit API |
 | §2 runtime dep `nowo-tech/migrations-kit-contracts` | Not required directly | The binary NO PAD collations are applied by the bundle's own `SchemaMetadataListener` (house pattern of the recent bundles) |
 | §5.3 codes | Added `DRAW_000` (`InvalidValueException`, a value object refused its input) and `DRAW_008` (`IdempotencyKeyReusedException`) | A typed error for invalid values and for a reused idempotency key with other input |
-| §3 ports | `ParticipantDirectoryInterface` maps actor → participant (`participantFor`) and checks membership (`isMember`); identity by default | Hosts whose participant refs differ from user identifiers (Quedamos memberships) |
+| §3 ports | `ParticipantDirectoryInterface` maps actor → participant (`participantFor`) and checks membership (`isMember`); identity by default | Hosts whose participant refs differ from user identifiers (first consumer app: memberships) |
 | §7 `configure(scope, ?Money, ?date, mode, actor)` | `configure(scope, actor, ?budget, ?date, ?mode, ?drawId)`; `forgetScope`, `exportParticipantData`, `purge` are operations too | Named optional arguments; GDPR and maintenance reachable from host code, not only the console |
 | §12 export bridge `PersonalDataExportProviderInterface` | Plain operation `exportParticipantData()`; bridge in 0.2 | No UserKit dependency in 0.1 |
 | §12 erasure | Also replaces the ref in `created_by` / `drawn_by` | Those columns may hold the same person |
