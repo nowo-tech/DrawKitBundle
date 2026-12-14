@@ -93,6 +93,7 @@ abstract class DatabaseTestCase extends TestCase
             $cipher,
             $this->events,
             $this->logger,
+            'draw-kit-test',
         );
     }
 

@@ -44,8 +44,9 @@ per file.
 The bundle writes on its own connection (the entity manager's connection of `doctrine.entity_manager`). When the host
 already has a transaction open on that connection, the unit uses a savepoint; on PostgreSQL a failed statement rolls
 back to it. On **DBAL 3** set `use_savepoints: true` on the DoctrineBundle connection (DBAL 4 always uses savepoints):
-without it a refused bundle call (`DRAW_005`, `DRAW_006`, …) inside your transaction marks the whole transaction
-rollback-only. The bundle never flushes, clears or resets an entity manager.
+without it a refused bundle call (`DRAW_005`, `DRAW_006`, …) inside your transaction would mark the whole transaction
+rollback-only, so the bundle refuses to join an open transaction on DBAL 3 without savepoints (`LogicException` naming
+`use_savepoints`). The bundle never flushes, clears or resets an entity manager.
 
 **Events and audit after the host's commit (QDA-4).** Inside a host transaction the unit's commit is only a savepoint
 release, so the events and the audit record wait for the host's outermost commit; a host rollback drops them. The
@@ -57,7 +58,20 @@ no transaction active:
 - at the end of the main request (`kernel.finish_request`, `kernel.terminate`), of a console command
   (`console.terminate`) or of a Messenger message (`WorkerMessageHandledEvent` / `WorkerMessageFailedEvent`).
 
-So a listener may write on the same connection, including through the bundle. Work still waiting at a boundary
+So a listener may write on the same connection, including through the bundle.
+
+**Nested host transactions.** Each held item remembers the nesting level it was held at. When the host rolls back only
+a nested part (DBAL's `ROLLBACK TO SAVEPOINT DOCTRINE_<n>`), the work held at that level or deeper is dropped with it,
+so no event or audit record describes a version that was never stored; when the host commits a nested part (`RELEASE
+SAVEPOINT`), its work moves to the enclosing level. The middleware recognises the savepoint names DBAL generates
+(`DOCTRINE_<n>` on DBAL 4, `DOCTRINE2_SAVEPOINT_<n>` on DBAL 3); savepoints a host creates by hand with other names
+are not tracked. On a platform that does not release savepoints, work released from level *n* still counts as level
+*n*, so a later rollback of a new level-*n* savepoint drops it too (a lost event, never a wrong one).
+
+**Closing the connection.** Work the host committed but that has not run yet is lost if the host closes the
+connection (`Connection::close()`) before the next bundle write or boundary: the queue is keyed by the native
+connection, which goes away. Call `AfterCommitQueue::drain()` (service `Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue`)
+before closing a connection by hand. Work still waiting at a boundary
 because the host never committed (or left a transaction open) is dropped with a warning on the `draw_kit` channel, and
 `kernel.reset` clears the queue between worker requests. Without a host transaction, events and audit run right after
 the bundle's own commit, as before.

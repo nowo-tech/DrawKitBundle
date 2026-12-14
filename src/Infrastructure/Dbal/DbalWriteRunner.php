@@ -6,11 +6,13 @@ namespace Nowo\DrawKitBundle\Infrastructure\Dbal;
 
 use Closure;
 use Doctrine\DBAL\Connection;
+use LogicException;
 use Nowo\DrawKitBundle\Domain\Port\WriteRunnerInterface;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\TransactionContract\TransactionRunnerInterface;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnitInterface;
 
+use function interface_exists;
 use function is_object;
 
 /**
@@ -49,8 +51,24 @@ final readonly class DbalWriteRunner implements WriteRunnerInterface
     {
         // Work of an earlier host transaction that has committed since runs first (only at nesting level 0).
         $this->afterCommit?->drain();
+        if ($this->connection instanceof Connection) {
+            self::requireSavepoints($this->connection, interface_exists('Doctrine\\DBAL\\VersionAwarePlatformDriver'));
+        }
 
         return $this->writeUnit->run(fn (): mixed => $this->transactions->run($work));
+    }
+
+    /**
+     * QDA-v-2: on DBAL 3 (`$dbal3`), joining an open host transaction needs savepoints; without them a refused call
+     * (`DRAW_005`, `DRAW_006`, …) would mark the host's whole transaction rollback-only. DBAL 4 always uses savepoints.
+     *
+     * @throws LogicException when DBAL 3 nests without savepoints inside an open transaction
+     */
+    public static function requireSavepoints(Connection $connection, bool $dbal3): void
+    {
+        if ($dbal3 && $connection->isTransactionActive() && !$connection->getNestTransactionsWithSavepoints()) {
+            throw new LogicException('Draw kit joins host transactions with savepoints: set use_savepoints: true on the Doctrine DBAL connection (DBAL 3).');
+        }
     }
 
     /**

@@ -16,7 +16,9 @@ use function count;
 /**
  * Work (events, audit) of write units that joined a host transaction, held until that transaction has committed
  * (REQ-ARCH-001 rule 7). Keyed weakly by the native connection: {@see AfterCommitConnection} reports the outermost
- * driver COMMIT (the work becomes **committed**) and ROLLBACK (pending work is dropped). Only connections opened through
+ * driver COMMIT (the work becomes **committed**) and ROLLBACK (pending work is dropped). Each item remembers the DBAL
+ * nesting level it was held at, so a host `ROLLBACK TO SAVEPOINT` of that level (or an outer one) drops it, and a
+ * `RELEASE SAVEPOINT` moves it to the enclosing level (QDA-v-1). Only connections opened through
  * {@see AfterCommitMiddleware} are observed; the runner runs work at once on any other connection.
  *
  * Committed work never runs inside the driver commit: DBAL lowers its nesting level only after the driver commit
@@ -31,7 +33,7 @@ use function count;
  */
 final class AfterCommitQueue implements ResetInterface
 {
-    /** @var WeakMap<object, list<Closure(): void>> work of the open host transaction, by native connection */
+    /** @var WeakMap<object, list<array{int, Closure(): void}>> work of the open host transaction and its level, by native connection */
     private WeakMap $pending;
 
     /** @var WeakMap<object, list<Closure(): void>> work whose host transaction committed, by native connection */
@@ -76,7 +78,8 @@ final class AfterCommitQueue implements ResetInterface
     }
 
     /**
-     * Holds work until the outermost transaction of this connection has committed and DBAL is back at level 0.
+     * Holds work until the outermost transaction of this connection has committed and DBAL is back at level 0. The
+     * work belongs to the connection's current nesting level (the host's innermost open transaction or savepoint).
      *
      * @param Closure(): void $work
      */
@@ -85,7 +88,33 @@ final class AfterCommitQueue implements ResetInterface
         // @igor-ignore - weak per-connection state, drained or emptied at every boundary and on kernel.reset.
         $this->connections[$nativeConnection] = $connection;
         // @igor-ignore - weak per-connection state, drained or emptied at every boundary and on kernel.reset.
-        $this->pending[$nativeConnection] = [...($this->pending[$nativeConnection] ?? []), $work];
+        $this->pending[$nativeConnection] = [...($this->pending[$nativeConnection] ?? []), [$connection->getTransactionNestingLevel(), $work]];
+    }
+
+    /**
+     * A savepoint of nesting level `$level` was rolled back: the work held at that level or deeper is undone with it.
+     */
+    public function savepointRolledBack(object $nativeConnection, int $level): void
+    {
+        $kept = [];
+        foreach ($this->pending[$nativeConnection] ?? [] as $item) {
+            if ($item[0] < $level) {
+                $kept[] = $item;
+            }
+        }
+        $this->replacePending($nativeConnection, $kept);
+    }
+
+    /**
+     * A savepoint of nesting level `$level` was released: its work now belongs to the enclosing level.
+     */
+    public function savepointReleased(object $nativeConnection, int $level): void
+    {
+        $moved = [];
+        foreach ($this->pending[$nativeConnection] ?? [] as [$heldAt, $work]) {
+            $moved[] = [$heldAt >= $level ? $level - 1 : $heldAt, $work];
+        }
+        $this->replacePending($nativeConnection, $moved);
     }
 
     /**
@@ -94,7 +123,10 @@ final class AfterCommitQueue implements ResetInterface
      */
     public function committed(object $nativeConnection): void
     {
-        $work = $this->pending[$nativeConnection] ?? [];
+        $work = [];
+        foreach ($this->pending[$nativeConnection] ?? [] as $item) {
+            $work[] = $item[1];
+        }
         unset($this->pending[$nativeConnection]);
         if ($work !== []) {
             // @igor-ignore - weak per-connection state, drained or emptied at every boundary and on kernel.reset.
@@ -174,5 +206,19 @@ final class AfterCommitQueue implements ResetInterface
         $this->committed = new WeakMap();
         // @igor-ignore - weak per-connection state, drained or emptied at every boundary and on kernel.reset.
         $this->connections = new WeakMap();
+    }
+
+    /**
+     * @param list<array{int, Closure(): void}> $items
+     */
+    private function replacePending(object $nativeConnection, array $items): void
+    {
+        if ($items === []) {
+            unset($this->pending[$nativeConnection]);
+
+            return;
+        }
+        // @igor-ignore - weak per-connection state, drained or emptied at every boundary and on kernel.reset.
+        $this->pending[$nativeConnection] = $items;
     }
 }

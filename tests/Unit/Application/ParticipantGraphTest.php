@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\DrawKitBundle\Tests\Unit\Application;
 
+use LogicException;
 use Nowo\DrawKitBundle\Application\Digests;
 use Nowo\DrawKitBundle\Application\ParticipantGraph;
 use Nowo\DrawKitBundle\Domain\Draw\ExclusionSet;
@@ -25,6 +26,12 @@ final class ParticipantGraphTest extends TestCase
         self::assertFalse($graph->hasExclusions());
         self::assertFalse($graph->allowed(1, 1));
         self::assertTrue($graph->allowed(0, 1));
+        try {
+            Digests::key('');
+            self::fail('An empty secret was accepted.');
+        } catch (LogicException) {
+            self::addToAssertionCount(1);
+        }
         $key = Digests::key('host-secret');
         self::assertSame(hash_hmac('sha256', 'nowo_draw_kit|digest|v1', 'host-secret'), $key);
         self::assertSame(hash_hmac('sha256', "Bob\nalice\ncarol", $key), $graph->participantsDigest($key));

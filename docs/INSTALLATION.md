@@ -49,6 +49,9 @@ php bin/console doctrine:schema:update --force
 | `<prefix>draw_version` | One row per version: participant count, participants and exclusions digests (HMAC keyed from `kernel.secret`; the exclusions digest is cleared by an erasure), algorithm, attempts, `inferable`, status, drawn by / at, superseded at, idempotency key (unique per draw) |
 | `<prefix>draw_assignment` | One row per giver and version: stored recipient (plain ref or ciphertext), revealed at; primary key `(draw_id, version, giver_ref)`, unique `(draw_id, version, recipient_ref)` |
 
+The bundle keys its stored digests with `kernel.secret` (`framework.secret`, usually `APP_SECRET`): it must not be
+empty, or the first run fails with a `LogicException`.
+
 The default prefix is `nowo_` (`doctrine.table_prefix`). Identifier columns use binary NO PAD collations on MySQL /
 MariaDB (`utf8mb4_0900_bin` / `utf8mb4_nopad_bin`) so refs compare byte for byte. The bundle ships no migrations.
 
@@ -66,7 +69,7 @@ Everything is denied until a checker grants it. Implement `DrawKitAccessCheckerI
 MySQL 8.4 and 9.x, MariaDB 11.4, PostgreSQL 16+ and SQLite (development and tests; SQLite has no row locks). The
 database suite runs on all of them in CI, on DBAL 4 and DBAL 3 (`^3.8.2`). With DBAL 3, enable savepoints on the
 connection (`doctrine.dbal.connections.<name>.use_savepoints: true`) if you call the bundle inside your own
-transactions ([CONCURRENCY.md](CONCURRENCY.md#host-transactions)).
+transactions: without them the bundle refuses to join an open transaction (`LogicException`) ([CONCURRENCY.md](CONCURRENCY.md#host-transactions)).
 
 ## Optional packages
 

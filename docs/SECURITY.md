@@ -99,7 +99,7 @@ database (binary NO PAD collations on MySQL / MariaDB).
 ## Secrets and cryptography
 
 The bundle stores no secret. The participants and exclusions digests are **HMAC-SHA-256** with a key derived from
-`kernel.secret` (`HMAC(kernel.secret, "nowo_draw_kit|digest|v1")`), used only to compare a replayed request with the
+`kernel.secret` (an empty `kernel.secret` is refused with a `LogicException` at the first run or erasure) (`HMAC(kernel.secret, "nowo_draw_kit|digest|v1")`), used only to compare a replayed request with the
 stored one; the refs are short and guessable, so a plain hash could be brute-forced by a database reader. Rotating
 `kernel.secret` only makes old digests differ: a replay of an old idempotency key with the same participants then
 answers `DRAW_008`, and nothing else uses the digests. Encryption at rest is the host's
@@ -130,6 +130,11 @@ No HTTP surface in 0.1. Hosts must protect session-authenticated mutations (conf
 - Participants of groups of 3 or fewer can deduce the whole draw (flagged `inferable`).
 - Exclusions are trusted organizer input: a forced pair is flagged `inferable`, not refused, when each participant
   still has two options.
+- In single-cycle mode above `exact_cycle_max_participants` the forced-pair test is the matching test: a pair forced
+  only by the one-cycle rule is not detected and the draw is not flagged `inferable`.
+- Events and audit of a run inside a host transaction follow DBAL's own savepoints; a savepoint the host creates by
+  hand under another name, or a connection closed before the queue drained, can drop or keep them wrongly (see
+  [CONCURRENCY.md](CONCURRENCY.md#host-transactions)).
 - A run after an erasure stores whatever refs the host passes: if the host still lists the erased person, they are
   stored again (see [PRIVACY.md](PRIVACY.md#erasure)).
 - `exportParticipantData()` returns the subject's own recipient even before a reveal and does not set `revealed_at`

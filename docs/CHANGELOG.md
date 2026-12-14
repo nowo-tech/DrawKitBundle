@@ -59,6 +59,10 @@ console and GDPR operations; no controllers or templates (the Twig reveal compon
   `nowo:draw-kit:purge` (superseded versions older than `retention.superseded_days`, default 30).
 - **Errors** `DRAW_000`…`DRAW_009`, `ACCESS_001` / `002` with translation keys `draw_kit.error.<code>` in en, es, ca,
   eu, gl, fr, pt, it, de, nl.
+- Inside nested host transactions, events and audit follow DBAL's savepoints: a host rollback of a nested part drops
+  the work held inside it, a released part moves it up a level. On DBAL 3 without savepoints the bundle refuses to
+  join an open transaction (`LogicException` naming `use_savepoints`). An empty `kernel.secret` is refused for the
+  digest key.
 - Every setting is env-only and fails closed at compile time (REQ-RUNTIME-004; `DrawKitSettings::SETTINGS`).
 - Demo (Symfony 8.2, PHP 8.5, FrankenPHP worker, MySQL 9.7, UiKit + FormKit; logout by POST with a CSRF token) with
   Playwright e2e and three screenshots.

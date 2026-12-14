@@ -49,6 +49,7 @@ $operations = new DrawOperations(
     new UuidV7IdGenerator(),
     new NativeClock(),
     $settings,
+    digestSecret: 'draw-kit-test',
 );
 $people = array_map(static fn (string $name): ParticipantRef => new ParticipantRef($name), $input['people'] ?? []);
 $actor  = new ActorRef('org');

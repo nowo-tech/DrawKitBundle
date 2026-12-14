@@ -134,6 +134,48 @@ final class HostTransactionTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function aRolledBackHostSavepointDropsTheWorkHeldInsideIt(): void
+    {
+        // QDA-v-1: the host rolls back only its nested part (a savepoint), then commits the outer transaction.
+        $operations = $this->real();
+        $draw       = $operations->configure(self::plan(), self::actor('org'));
+        $this->connection->beginTransaction();
+        $this->connection->beginTransaction();
+        $operations->run(new DrawRequest($draw->id, self::people('a', 'b', 'c'), self::actor('org')));
+        self::assertSame(1, $this->queue->heldCount());
+        $this->connection->rollBack();
+        self::assertSame(0, $this->queue->heldCount(), 'dropped with the savepoint');
+        $this->connection->commit();
+        (new AfterCommitBoundaryListener($this->queue))->onBoundary();
+
+        self::assertSame(0, $this->store->find($draw->id)?->currentVersion, 'the version was never stored');
+        self::assertSame([], $this->events->of(DrawPerformedEvent::class));
+        self::assertSame(['configure'], $this->audit->actions());
+    }
+
+    #[Test]
+    public function workOfAReleasedSavepointSurvivesALaterSavepointRollbackAtTheSameLevel(): void
+    {
+        $operations = $this->real();
+        $draw       = $operations->configure(self::plan(), self::actor('org'));
+        $this->connection->beginTransaction();
+        $this->connection->beginTransaction();
+        $operations->run(new DrawRequest($draw->id, self::people('a', 'b', 'c'), self::actor('org')));
+        $this->connection->commit();
+        // A second nested part at the same level, rolled back: the released run belongs to the outer level now.
+        $this->connection->beginTransaction();
+        $this->connection->executeStatement('UPDATE nowo_draw SET row_version = row_version WHERE id = ?', [$draw->id->value]);
+        $this->connection->rollBack();
+        self::assertSame(1, $this->queue->heldCount());
+        $this->connection->commit();
+        (new AfterCommitBoundaryListener($this->queue))->onBoundary();
+
+        self::assertSame(1, $this->store->find($draw->id)?->currentVersion);
+        self::assertCount(1, $this->events->of(DrawPerformedEvent::class));
+        self::assertSame(['configure', 'run'], $this->audit->actions());
+    }
+
+    #[Test]
     public function aRefusedOperationLeavesTheHostTransactionUsable(): void
     {
         $operations = $this->real();

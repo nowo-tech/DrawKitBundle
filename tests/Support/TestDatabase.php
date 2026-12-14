@@ -32,6 +32,7 @@ use Symfony\Component\Clock\ClockInterface;
 use function array_values;
 use function dirname;
 use function getenv;
+use function interface_exists;
 use function is_dir;
 use function is_string;
 use function method_exists;
@@ -90,8 +91,7 @@ final class TestDatabase
         $connection = DriverManager::getConnection((new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url()), $config);
         // DBAL 3 nests transactions without savepoints unless asked (DoctrineBundle `use_savepoints: true`, the
         // documented host setting); DBAL 4 always uses them.
-        // @phpstan-ignore function.alreadyNarrowedType (true on DBAL 4 only; the helper also runs on DBAL 3)
-        if (method_exists($connection, 'getNestTransactionsWithSavepoints') && !$connection->getNestTransactionsWithSavepoints()) {
+        if (interface_exists('Doctrine\\DBAL\\VersionAwarePlatformDriver') && !$connection->getNestTransactionsWithSavepoints()) {
             $connection->setNestTransactionsWithSavepoints(true);
         }
 

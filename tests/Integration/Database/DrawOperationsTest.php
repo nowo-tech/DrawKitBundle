@@ -588,6 +588,7 @@ final class DrawOperationsTest extends DatabaseTestCase
             new SequentialIds(),
             $this->clock,
             $settings,
+            digestSecret: 'draw-kit-test',
         );
     }
 }

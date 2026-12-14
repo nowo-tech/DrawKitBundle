@@ -6,7 +6,10 @@ namespace Nowo\DrawKitBundle\Tests\Unit\Infrastructure;
 
 use ArrayObject;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use LogicException;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitBoundaryListener;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitConnection;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\DbalWriteRunner;
 use Nowo\DrawKitBundle\Tests\Fixtures\RecordingLogger;
@@ -138,6 +141,69 @@ final class AfterCommitTest extends TestCase
         self::assertSame([0, 1], [$ran, $queue->heldCount()]);
         $queue->reset();
         self::assertSame(0, $queue->heldCount());
+    }
+
+    #[Test]
+    public function workFollowsTheSavepointLevelItWasHeldAt(): void
+    {
+        // QDA-v-1: rolling back a savepoint drops the work held at its level or deeper; a release moves it up a level.
+        $queue  = new AfterCommitQueue();
+        $native = new stdClass();
+        /** @var ArrayObject<string, int> $state */
+        $state      = new ArrayObject(['level' => 2]);
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getTransactionNestingLevel')->willReturnCallback(static fn (): int => (int) $state['level']);
+        $connection->method('isTransactionActive')->willReturnCallback(static fn (): bool => $state['level'] > 0);
+        $work = static function (): void {
+        };
+        $queue->hold($native, $connection, $work);
+        $state['level'] = 3;
+        $queue->hold($native, $connection, $work);
+
+        $queue->savepointReleased($native, 3);
+        $queue->savepointRolledBack($native, 3);
+        self::assertSame(2, $queue->heldCount(), 'the released work belongs to level 2 now');
+        $queue->savepointRolledBack($native, 2);
+        self::assertSame(0, $queue->heldCount());
+        $queue->savepointReleased($native, 2);
+        $queue->savepointRolledBack(new stdClass(), 2);
+        self::assertSame(0, $queue->heldCount());
+    }
+
+    #[Test]
+    public function theDriverConnectionReportsDoctrineSavepointStatements(): void
+    {
+        $queue  = new AfterCommitQueue();
+        $native = new stdClass();
+        $driver = $this->createMock(DriverConnection::class);
+        $driver->method('getNativeConnection')->willReturn($native);
+        $driver->method('exec')->willReturn(0);
+        $wrapped    = new AfterCommitConnection($driver, $queue);
+        $connection = $this->createMock(Connection::class);
+        $connection->method('getTransactionNestingLevel')->willReturn(3);
+        $connection->method('isTransactionActive')->willReturn(true);
+        $queue->hold($native, $connection, static function (): void {
+        });
+
+        self::assertSame(0, $wrapped->exec('RELEASE SAVEPOINT DOCTRINE2_SAVEPOINT_3'));
+        $wrapped->exec('ROLLBACK TO SAVEPOINT my_own_2');
+        $wrapped->exec('SELECT 1');
+        $wrapped->exec('rollback to savepoint DOCTRINE_3');
+        self::assertSame(1, $queue->heldCount(), 'released to level 2: a rollback of level 3 keeps it');
+        $wrapped->exec('ROLLBACK TO SAVEPOINT DOCTRINE_2');
+        self::assertSame(0, $queue->heldCount());
+    }
+
+    #[Test]
+    public function dbal3WithoutSavepointsInsideAnOpenTransactionFailsFast(): void
+    {
+        $connection = $this->createMock(Connection::class);
+        $connection->method('isTransactionActive')->willReturn(true);
+        $connection->method('getNestTransactionsWithSavepoints')->willReturn(false);
+        DbalWriteRunner::requireSavepoints($connection, false);
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('use_savepoints: true');
+        DbalWriteRunner::requireSavepoints($connection, true);
     }
 
     private function runner(?Connection $connection, ?AfterCommitQueue $queue = null): DbalWriteRunner

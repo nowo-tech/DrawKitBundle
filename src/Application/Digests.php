@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Nowo\DrawKitBundle\Application;
 
+use LogicException;
 use Nowo\DrawKitBundle\Domain\Model\ParticipantRef;
+use SensitiveParameter;
 
 use function hash_hmac;
 use function implode;
@@ -24,9 +26,15 @@ final class Digests
 
     /**
      * The digest key derived from the host's secret (`kernel.secret`).
+     *
+     * @throws LogicException when the secret is empty: the digests of guessable refs would be brute-forceable (QDA-v-4)
      */
-    public static function key(string $secret): string
+    public static function key(#[SensitiveParameter] string $secret): string
     {
+        if ($secret === '') {
+            throw new LogicException('Draw kit needs a non-empty kernel.secret (framework.secret, usually APP_SECRET) to key the stored digests.');
+        }
+
         return hash_hmac('sha256', self::CONTEXT, $secret);
     }
 
