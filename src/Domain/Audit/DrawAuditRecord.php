@@ -9,7 +9,7 @@ use Nowo\DrawKitBundle\Domain\Model\DrawId;
 use Nowo\DrawKitBundle\Domain\Model\DrawScope;
 
 /**
- * One audit entry (contract section 10): `configure`, `run`, `redo`, `view_all`, `forget`, `forget_scope` or `purge`
+ * One audit entry (contract section 10): `configure`, `run`, `redo`, `view_all`, `forget`, `forget_actor`, `forget_scope` or `purge`
  * with ids, versions, counts and digests. **Never** a recipient, a pair, a name or the exclusion list.
  */
 final readonly class DrawAuditRecord

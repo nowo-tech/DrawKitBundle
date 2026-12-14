@@ -26,8 +26,8 @@ The bundle is built from [CONTRACT.md](CONTRACT.md) (section 15). Each 0.x tag w
   documented). Contract Q-DK-4.
 - **Personal data export bridge** for UserKit-style hosts (`PersonalDataExportProviderInterface`) on top of
   `exportParticipantData()`.
-- `organizer_can_view_all` as a runtime setting through a provider port (REQ-RUNTIME-004) if a host needs it per
-  group.
+- Per-group organizer visibility: today `organizer_can_view_all` is env-only and fails closed (REQ-RUNTIME-004, privacy
+  control); a per-group rule belongs in the host's access checker, which already decides `DRAW_VIEW_ALL` per subject.
 
 ## Later
 

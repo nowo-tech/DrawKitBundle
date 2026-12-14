@@ -12,6 +12,21 @@ test.describe('Draw Kit demo UI', () => {
     await expect(page.getByText('The username or password is incorrect.')).toBeVisible();
   });
 
+  test('logout is a POST with a CSRF token; a GET logout is refused', async ({ page }) => {
+    await login(page, 'alice');
+    const refused = await page.request.get('/logout', { maxRedirects: 0 });
+    expect([302, 200]).not.toContain(refused.status());
+    await page.goto('/');
+    await expect(page.getByTestId('demo-platform-sign-in')).toHaveCount(0);
+
+    await page.locator('.nowo-ui-user-menu__summary').click();
+    const form = page.locator('form.nowo-ui-user-menu__logout-form');
+    await expect(form).toHaveAttribute('method', /post/i);
+    await expect(form.locator('input[name="_csrf_token"]')).toHaveCount(1);
+    await form.locator('button[type="submit"]').click();
+    await expect(page.getByTestId('demo-platform-sign-in')).toBeVisible();
+  });
+
   test('the organizer and reveal forms carry a CSRF token, primary action first', async ({ page }) => {
     await login(page, 'org');
     await page.goto('/organizer');

@@ -1,6 +1,6 @@
 # Draw Kit Bundle
 
-[![CI](https://github.com/nowo-tech/DrawKitBundle/actions/workflows/ci.yml/badge.svg)](https://github.com/nowo-tech/DrawKitBundle/actions/workflows/ci.yml) [![Packagist Version](https://img.shields.io/packagist/v/nowo-tech/draw-kit-bundle.svg?style=flat)](https://packagist.org/packages/nowo-tech/draw-kit-bundle) [![Packagist Downloads](https://img.shields.io/packagist/dt/nowo-tech/draw-kit-bundle.svg)](https://packagist.org/packages/nowo-tech/draw-kit-bundle) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php)](https://php.net) [![Symfony](https://img.shields.io/badge/Symfony-7.4%20%7C%208.x-000000?logo=symfony)](https://symfony.com) [![GitHub stars](https://img.shields.io/github/stars/nowo-tech/DrawKitBundle.svg?style=social&label=Star)](https://github.com/nowo-tech/DrawKitBundle) [![Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)](#tests-and-coverage)
+[![CI](https://github.com/nowo-tech/DrawKitBundle/actions/workflows/ci.yml/badge.svg)](https://github.com/nowo-tech/DrawKitBundle/actions/workflows/ci.yml) [![Packagist Version](https://img.shields.io/packagist/v/nowo-tech/draw-kit-bundle.svg?style=flat)](https://packagist.org/packages/nowo-tech/draw-kit-bundle) [![Packagist Downloads](https://img.shields.io/packagist/dt/nowo-tech/draw-kit-bundle.svg)](https://packagist.org/packages/nowo-tech/draw-kit-bundle) [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?logo=php)](https://php.net) [![Symfony](https://img.shields.io/badge/Symfony-7.4%20%7C%208.0%20%7C%208.1%20%7C%208.2-000000?logo=symfony)](https://symfony.com) [![GitHub stars](https://img.shields.io/github/stars/nowo-tech/DrawKitBundle.svg?style=social&label=Star)](https://github.com/nowo-tech/DrawKitBundle) [![Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)](#tests-and-coverage)
 
 > ⭐ **Found this useful?** Install it from [Packagist](https://packagist.org/packages/nowo-tech/draw-kit-bundle) and give it a star on [GitHub](https://github.com/nowo-tech/DrawKitBundle): it helps us maintain and improve the project.
 
@@ -23,14 +23,30 @@ manager.
 
 This bundle is **FrankenPHP worker mode friendly**.
 
-![Draw Kit demo: draw status for the organizer](docs/images/demo/overview.webp)
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/demo/overview.webp" alt="Draw status for the organizer: version, participants and reveal count, no pairs" />
+      <br /><sub>Status without pairs</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/demo/organizer.webp" alt="Organizer form: participants, exclusions, mode and redo confirmation" />
+      <br /><sub>Run or redo with exclusions</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/demo/reveal.webp" alt="A member sees only their own recipient" />
+      <br /><sub>Reveal own recipient only</sub>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
 - **Uniform draws**: Fisher–Yates over the participants in canonical (byte) order with `random_int()`, rejection of
   invalid permutations (up to `limits.max_attempts`, default 10 000), then an **exact sampler** (dynamic programming
   over subsets) for small, tightly constrained groups (≤ 16 people, ≤ 14 in single-cycle mode). Every valid
-  assignment has the same probability; the test suite checks it with chi-square tests
+  assignment has the same probability; the test suite checks it with chi-square tests and an exact enumeration of
+  every random branch
   ([ARCHITECTURE.md](docs/ARCHITECTURE.md#sampling)).
 - **Two modes**: `derangement` (default: everybody gives to someone else, any shape) or `single_cycle` (one loop
   through everybody).
@@ -40,25 +56,20 @@ This bundle is **FrankenPHP worker mode friendly**.
   expected current version (`If-Match`), supersedes the previous version atomically and makes old results
   unrevealable; idempotency keys make a retried request return the same result.
 - **Reveal own only**: `revealOwn()` returns the recipient of the authenticated participant in the current version and
-  marks `revealed_at` once; `status()` gives counts, budget, date and an `inferable` flag (groups of 3 or fewer), never
-  a pair.
+  marks `revealed_at` once; `status()` gives counts, budget, date and an `inferable` flag (groups of 3 or fewer, or a
+  pair the exclusions force), never a pair. Exclusions must leave everyone two options (`DRAW_009`).
 - **Deny by default**: `DrawKitAccessCheckerInterface` (`can()` for users, `canForActor()` for the console), a
   `nowo_draw_kit.access_check` event that can grant or deny, and a voter with `DRAW_*` attributes; `DRAW_VIEW_ALL` stays
   off unless `security.organizer_can_view_all` is true.
 - **Privacy**: events, audit and logs carry ids, versions, counts and digests, never a pair; exclusions are stored only
-  as a digest; optional `AssignmentCipherInterface` seals each stored recipient; superseded versions purged after 30
+  as a keyed (HMAC) digest; optional `AssignmentCipherInterface` seals each stored recipient; superseded versions purged after 30
   days; erasure keeps the draw valid with an `erased:<uuid>` placeholder; export of a participant's own data
   ([PRIVACY.md](docs/PRIVACY.md)).
 - **Concurrency**: one draw per scope by unique key, `SELECT … FOR UPDATE`, write units with replays, savepoints inside
-  a host transaction ([CONCURRENCY.md](docs/CONCURRENCY.md)).
+  a host transaction, events and audit after the host's outermost commit ([CONCURRENCY.md](docs/CONCURRENCY.md)).
 - **Console**: `nowo:draw-kit:status`, `nowo:draw-kit:forget-participant`, `nowo:draw-kit:purge`.
 - **Audit**: PSR-3 by default, AuditKit bridge when `nowo-tech/audit-kit-bundle` is installed.
 - **Translations**: error messages in en, es, ca, eu, gl, fr, pt, it, de, nl.
-
-| Organizer | Member asks | Member sees own recipient |
-| --- | --- | --- |
-| ![Organizer form](docs/images/demo/organizer-light.webp) | ![Reveal button](docs/images/demo/reveal-ask-light.webp) | ![Revealed recipient](docs/images/demo/reveal-light.webp) |
-| ![Organizer form, dark](docs/images/demo/organizer-dark.webp) | ![Reveal button, dark](docs/images/demo/reveal-ask-dark.webp) | ![Revealed recipient, dark](docs/images/demo/reveal-dark.webp) |
 
 ## Installation
 
@@ -95,7 +106,7 @@ Every key, its default and its range: [docs/CONFIGURATION.md](docs/CONFIGURATION
 ## Usage
 
 ```php
-$draw = $operations->configure(new DrawScope('plan', $planId), $actor, new Money(2000, 'EUR'), new ExchangeDate('2026-12-24'));
+$draw = $operations->configure(new DrawScope('group', $groupId), $actor, new Money(2000, 'EUR'), new ExchangeDate('2026-12-24'));
 
 $result = $operations->run(new DrawRequest(
     $draw->id,
@@ -151,7 +162,7 @@ and `make demo-screenshots`. See [docs/DEMO-FRANKENPHP.md](docs/DEMO-FRANKENPHP.
 - Unit, architecture, integration and database suites (PHPUnit): value objects, the graph, Hopcroft–Karp against the
   exact count on random exclusion sets, both exact samplers, property tests over many seeds and n = 2…40,
   **chi-square uniformity tests** (the 9 derangements of 4 people, two couples, the 24 single cycles of 5 people, the
-  rejection and exact samplers alone and mixed, and the production `random_int()` source), the first consumer app's P-08 scenario,
+  rejection and exact samplers alone and mixed, and the production `random_int()` source), the five-member isolation scenario,
   idempotency, cipher, erasure, export and purge, the console commands, the guard / voter / event, the container
   wiring of a standard and a DDD host, a worker test (one kernel, many requests, no leaked grant, flat memory) and a
   source rule banning weak random functions and ORM writes. The database suite runs on SQLite and, in CI, on MySQL 8.4,

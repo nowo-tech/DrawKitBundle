@@ -28,6 +28,8 @@ security:
             logout:
                 path: demo_logout
                 target: demo_home
+                # POST with a CSRF token only (token id "logout", field _csrf_token): a GET or a forged request is refused.
+                enable_csrf: true
     access_control:
         - { path: '^/(organizer|reveal)(/|$)', roles: IS_AUTHENTICATED_FULLY }
         - { path: '^/', roles: PUBLIC_ACCESS }

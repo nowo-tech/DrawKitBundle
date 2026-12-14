@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'Die Auslosung hat sich inzwischen geändert; lade sie neu und versuche es erneut.'
     DRAW_007: 'Es gibt keine Zuordnung zum Aufdecken.'
     DRAW_008: 'Dieser Anfrageschlüssel wurde bereits für eine andere Auslosung verwendet.'
+    DRAW_009: 'Jede Person muss mindestens zwei mögliche Empfänger und zwei mögliche Schenkende behalten; entferne Ausschlüsse. Es wurde nichts gespeichert.'
     ACCESS_001: 'Die Auslosung existiert nicht oder ist nicht sichtbar.'
     ACCESS_002: 'Zugriff verweigert.'
     CONFLICT_001: 'Die Datenbank hat das Schreiben wegen eines Sperrkonflikts abgelehnt; nichts wurde gespeichert. Später erneut versuchen.'

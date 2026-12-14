@@ -53,7 +53,7 @@ final readonly class DbalDrawStore implements DrawStoreInterface
     private const DRAW_COLUMNS = 'id, scope_kind, scope_id, mode, budget_minor, budget_currency, exchange_date, current_version, row_version, created_by, created_at, updated_at';
 
     /** Columns of a version row. */
-    private const VERSION_COLUMNS = 'draw_id, number, participant_count, participants_digest, exclusions_digest, mode, algorithm, attempts, status, drawn_by, drawn_at, superseded_at, idempotency_key';
+    private const VERSION_COLUMNS = 'draw_id, number, participant_count, participants_digest, exclusions_digest, mode, algorithm, attempts, status, drawn_by, drawn_at, superseded_at, idempotency_key, inferable';
 
     /**
      * Builds the store.
@@ -79,7 +79,10 @@ final readonly class DbalDrawStore implements DrawStoreInterface
     {
         $draws = [];
         foreach ($this->connection->fetchAllAssociative(sprintf('SELECT %s FROM %s WHERE scope_kind = ? AND scope_id = ? ORDER BY created_at, id', self::DRAW_COLUMNS, $this->tables->draw()), [$scope->kind, $scope->id]) as $row) {
-            $draws[] = $this->draw($row);
+            // Exact re-check in PHP before hydrating (QDA-6): a looser collation must never match a look-alike.
+            if (($row['scope_kind'] ?? null) === $scope->kind && ($row['scope_id'] ?? null) === $scope->id) {
+                $draws[] = $this->draw($row);
+            }
         }
 
         return $draws;
@@ -149,7 +152,7 @@ final readonly class DbalDrawStore implements DrawStoreInterface
     {
         $row = $this->connection->fetchAssociative(sprintf('SELECT %s FROM %s WHERE draw_id = ? AND idempotency_key = ?', self::VERSION_COLUMNS, $this->tables->version()), [$id->value, $key]);
 
-        return $row === false ? null : $this->version($row);
+        return $row !== false && ($row['idempotency_key'] ?? null) === $key ? $this->version($row) : null;
     }
 
     /**
@@ -171,12 +174,13 @@ final readonly class DbalDrawStore implements DrawStoreInterface
             'mode'                => $version->mode->value,
             'algorithm'           => $version->algorithm->value,
             'attempts'            => $version->attempts,
+            'inferable'           => $version->inferable,
             'status'              => DrawVersionStatus::Current->value,
             'drawn_by'            => $version->drawnBy->value,
             'drawn_at'            => $drawnAt,
             'superseded_at'       => null,
             'idempotency_key'     => $version->idempotencyKey,
-        ]);
+        ], ['number' => ParameterType::INTEGER, 'participant_count' => ParameterType::INTEGER, 'attempts' => ParameterType::INTEGER, 'inferable' => ParameterType::BOOLEAN]);
         foreach (array_chunk($rows, self::INSERT_CHUNK) as $chunk) {
             $values = [];
             $types  = [];
@@ -215,7 +219,8 @@ final readonly class DbalDrawStore implements DrawStoreInterface
             [ParameterType::STRING, ParameterType::INTEGER, ParameterType::STRING],
         );
 
-        return $row === false ? null : $this->assignment($row);
+        // Byte-for-byte re-check before hydrating: a looser collation's look-alike (`bob ` for `Bob`) is never used.
+        return $row !== false && ($row['giver_ref'] ?? null) === $giver->value ? $this->assignment($row) : null;
     }
 
     /**
@@ -301,6 +306,47 @@ final readonly class DbalDrawStore implements DrawStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function drawsWithActor(string $actor): array
+    {
+        $ids = [];
+        foreach ($this->connection->fetchFirstColumn(
+            sprintf('SELECT id FROM %s WHERE created_by = ? UNION SELECT draw_id FROM %s WHERE drawn_by = ? ORDER BY 1', $this->tables->draw(), $this->tables->version()),
+            [$actor, $actor],
+        ) as $id) {
+            $ids[] = new DrawId(self::string($id));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function versions(DrawId $id): array
+    {
+        $versions = [];
+        foreach ($this->connection->fetchAllAssociative(sprintf('SELECT %s FROM %s WHERE draw_id = ? ORDER BY number', self::VERSION_COLUMNS, $this->tables->version()), [$id->value]) as $row) {
+            $versions[] = $this->version($row);
+        }
+
+        return $versions;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function rewriteVersionDigests(DrawId $id, int $number, string $participantsDigest, ?string $exclusionsDigest): void
+    {
+        $this->connection->executeStatement(
+            sprintf('UPDATE %s SET participants_digest = ?, exclusions_digest = ? WHERE draw_id = ? AND number = ?', $this->tables->version()),
+            [$participantsDigest, $exclusionsDigest, $id->value, $number],
+            [ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::INTEGER],
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function currentAssignmentsOf(ParticipantRef $giver): array
     {
         $found = [];
@@ -324,7 +370,8 @@ final readonly class DbalDrawStore implements DrawStoreInterface
     public function deleteScope(DrawScope $scope): int
     {
         $deleted = 0;
-        foreach ($this->connection->fetchFirstColumn(sprintf('SELECT id FROM %s WHERE scope_kind = ? AND scope_id = ? ORDER BY id', $this->tables->draw()), [$scope->kind, $scope->id]) as $id) {
+        foreach ($this->findByScope($scope) as $draw) {
+            $id = $draw->id->value;
             $this->connection->executeStatement(sprintf('DELETE FROM %s WHERE draw_id = ?', $this->tables->assignment()), [$id]);
             $this->connection->executeStatement(sprintf('DELETE FROM %s WHERE draw_id = ?', $this->tables->version()), [$id]);
             $deleted += (int) $this->connection->executeStatement(sprintf('DELETE FROM %s WHERE id = ?', $this->tables->draw()), [$id]);
@@ -391,10 +438,11 @@ final readonly class DbalDrawStore implements DrawStoreInterface
             self::int($row['number']),
             self::int($row['participant_count']),
             self::string($row['participants_digest']),
-            self::string($row['exclusions_digest']),
+            is_string($row['exclusions_digest']) ? $row['exclusions_digest'] : null,
             DrawMode::from(self::string($row['mode'])),
             DrawAlgorithm::from(self::string($row['algorithm'])),
             self::int($row['attempts']),
+            (bool) $row['inferable'],
             DrawVersionStatus::from(self::string($row['status'])),
             new ActorRef(self::string($row['drawn_by'])),
             self::parse(self::string($row['drawn_at'])),

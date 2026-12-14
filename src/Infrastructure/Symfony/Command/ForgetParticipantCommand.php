@@ -16,13 +16,15 @@ use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
+use function is_string;
 use function sprintf;
 
 /**
- * `nowo:draw-kit:forget-participant <ref> --yes`: replaces the participant by a per-draw erased placeholder in every
- * version of every draw (GDPR erasure, Q-DK-11), as the `system` actor; audited. Without `--yes` nothing changes.
+ * `nowo:draw-kit:forget-participant <ref> --yes [--actor <actor-ref>]`: replaces the participant by a per-draw erased
+ * placeholder in every version of every draw (GDPR erasure, Q-DK-11), then the same person's actor ref (`--actor`, by
+ * default `<ref>`) in `created_by` / `drawn_by`, as the `system` actor; audited. Without `--yes` nothing changes.
  */
-#[AsCommand(name: 'nowo:draw-kit:forget-participant', description: 'Replace a participant by an erased placeholder in every draw (GDPR erasure)')]
+#[AsCommand(name: 'nowo:draw-kit:forget-participant', description: 'Replace a person by an erased placeholder in every draw, as participant and as organizer (GDPR erasure)')]
 final class ForgetParticipantCommand extends Command
 {
     /**
@@ -40,6 +42,7 @@ final class ForgetParticipantCommand extends Command
     {
         $this
             ->addArgument('participant', InputArgument::REQUIRED, 'The participant ref (as the host stored it)')
+            ->addOption('actor', null, InputOption::VALUE_REQUIRED, 'The same person\'s actor ref when it differs from the participant ref (created_by / drawn_by)')
             ->addOption('yes', null, InputOption::VALUE_NONE, 'Confirm the erasure');
     }
 
@@ -55,11 +58,14 @@ final class ForgetParticipantCommand extends Command
             return Command::INVALID;
         }
         try {
-            $draws = $this->operations->forgetParticipant(new ParticipantRef(CommandSupport::argument($input, 'participant')), ActorRef::system());
+            $participant = new ParticipantRef(CommandSupport::argument($input, 'participant'));
+            $actor       = $input->getOption('actor');
+            $draws       = $this->operations->forgetParticipant($participant, ActorRef::system());
+            $organized   = $this->operations->forgetActor(new ActorRef(is_string($actor) && $actor !== '' ? $actor : $participant->value), ActorRef::system());
         } catch (DrawKitException $e) {
             return $this->support->fail($io, $e);
         }
-        $io->success(sprintf('%d draw(s) changed.', $draws));
+        $io->success(sprintf('%d draw(s) changed as participant, %d as organizer.', $draws, $organized));
 
         return Command::SUCCESS;
     }

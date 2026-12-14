@@ -96,7 +96,8 @@ return (new Config())
     ])
     ->setFinder(
         (new Finder())
+            // REQ-CS-009: the demos are checked too, except the generated Symfony files.
             ->notPath('#^demo/[^/]+/config/(bundles|reference)\.php$#')
             ->in(__DIR__)
-            ->exclude(['demo', 'vendor', 'var', 'coverage', '.phpunit.cache'])
+            ->exclude(['vendor', 'var', 'node_modules', 'coverage', '.phpunit.cache'])
     );

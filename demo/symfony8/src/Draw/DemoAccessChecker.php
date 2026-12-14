@@ -32,7 +32,7 @@ final readonly class DemoAccessChecker implements DrawKitAccessCheckerInterface
 
     public function canForActor(ActorRef $actor, DrawAction $action, DrawSubject $subject): bool
     {
-        return $actor->isSystem() ? DrawAction::ViewStatus === $action : $this->allowed($actor, $action);
+        return $actor->isSystem() ? $action === DrawAction::ViewStatus : $this->allowed($actor, $action);
     }
 
     public function actorFor(?object $user): ?ActorRef
@@ -42,7 +42,7 @@ final readonly class DemoAccessChecker implements DrawKitAccessCheckerInterface
 
     private function allowed(ActorRef $actor, DrawAction $action): bool
     {
-        if (DemoGroup::ORGANIZER === $actor->value) {
+        if ($actor->value === DemoGroup::ORGANIZER) {
             return in_array($action, self::ORGANIZER, true);
         }
 

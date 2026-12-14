@@ -1,6 +1,6 @@
 {
     "name": "nowo-tech/draw-kit-bundle",
-    "description": "Private gift-exchange (\"Secret Santa\") draws for Symfony: participants as opaque host refs, optional exclusions, a feasibility check (perfect matching), a provably uniform CSPRNG draw over every valid assignment (or one single cycle), versioned redraws with confirmation and expected version, reveal-own-only, deny-by-default access, events and audit without pairs, GDPR erasure. Application operations only; FrankenPHP worker safe.",
+    "description": "Secret Santa / gift-exchange draws for Symfony: uniform derangements with exclusions, a feasibility check, private per-person reveal and versioned redo history, FrankenPHP worker safe.",
     "type": "symfony-bundle",
     "license": "MIT",
     "keywords": [

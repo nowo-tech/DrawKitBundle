@@ -13,9 +13,18 @@ built on `feat/0.1.0` with the deviations of section 18.
 - [3. Shape](#3-shape)
 - [4. Layout and architecture (REQ-ARCH-001 / 002)](#4-layout-and-architecture-req-arch-001--002)
 - [5. Domain model (all `final readonly`, validated in the constructor)](#5-domain-model-all-final-readonly-validated-in-the-constructor)
+  - [5.1 Identifiers (REQ-SEC-006: exact bytes, no trimming, no folding)](#51-identifiers-req-sec-006-exact-bytes-no-trimming-no-folding)
+  - [5.2 Aggregates](#52-aggregates)
+  - [5.3 Enums and codes](#53-enums-and-codes)
 - [6. Algorithm](#6-algorithm)
+  - [6.1 Random source](#61-random-source)
+  - [6.2 Feasibility (before any random draw)](#62-feasibility-before-any-random-draw)
+  - [6.3 Sampling](#63-sampling)
+  - [6.4 Post-conditions (asserted before persisting, and by property tests)](#64-post-conditions-asserted-before-persisting-and-by-property-tests)
 - [7. Application operations (`DrawOperationsInterface`)](#7-application-operations-drawoperationsinterface)
 - [8. Persistence, versioning and concurrency (REQ-RUNTIME-003)](#8-persistence-versioning-and-concurrency-req-runtime-003)
+  - [8.1 Tables (DBAL writes in write units; read-only ORM mapping for the host's schema tool / migrations)](#81-tables-dbal-writes-in-write-units-read-only-orm-mapping-for-the-hosts-schema-tool--migrations)
+  - [8.2 Run write unit](#82-run-write-unit)
 - [9. Access (house pattern, REQ-UI-002)](#9-access-house-pattern-req-ui-002)
 - [10. Events and audit](#10-events-and-audit)
 - [11. Privacy and security model](#11-privacy-and-security-model)
@@ -43,8 +52,8 @@ built on `feat/0.1.0` with the deviations of section 18.
 7. Access through the house pattern: `DrawKitAccessCheckerInterface::can()` / `canForActor()`, a `DRAW_ACCESS_CHECK`
    event and a guard; deny by default for anything not mapped.
 8. Events and audit carry ids, versions and counts, **never a giver/recipient pair**.
-9. No HTTP API and no own front-end in 0.1: Application operations the host exposes on its own routes (the first consumer app
-   `/api/v1/plans/{planId}/draw` and `/draw/me`); optional Twig reveal component in 0.2 (Q-DK-8).
+9. No HTTP API and no own front-end in 0.1: Application operations the host exposes on its own routes (a run route and
+   a reveal-own route in the first consumer app); optional Twig reveal component in 0.2 (Q-DK-8).
 10. House bars from the first PR: REQ-ARCH-001 / 002, REQ-RUNTIME-002 / 003, REQ-SEC-004 / 005 / 006, REQ-UI-002 / 003
     (0.2), 7 locales, PHPStan max, 100 % coverage, standard + DDD hosts; immediate security audit before 0.1.0.
 
@@ -52,23 +61,23 @@ built on `feat/0.1.0` with the deviations of section 18.
 
 | Source | What was read |
 | --- | --- |
-| First consumer app, product spec | Q-10 (group, date, optional budget, 2+ people, unique recipient, no self, own result only, redo with confirmation invalidates), rule "Fisher–Yates con generador seguro y repetir si hay autoasignación; versión completa en una transacción; revelación a petición, nunca en la carga general" |
-| First consumer app, architecture | Context GiftExchange (Draw, DrawVersion, Assignment), "una asignación por participante y versión", permission table (only organizer configures / redoes; reveal own only, organizer included) |
-| First consumer app, test plan | P-08 (five members, unique recipient ≠ self, foreign result blocked, redo invalidates; property test + API isolation test) |
-| First consumer app, OpenAPI | `PUT /api/v1/plans/{planId}/draw` (`memberIds` ≥ 2 unique, `budgetCents`, `drawDate`, `confirmRedraw`, `If-Match` required; 200 `{version, participantCount}`), `GET …/draw/me` (200 `{version, recipientName}`) |
-| First consumer app, HTML mockup | `drawPairs()` (Math.random shuffle, then each person gives to the next: always one single cycle), `drawReveal()` (demo lets anyone pick "Soy…") |
+| First consumer app, product requirements | The gift-exchange feature: a group, an exchange date, an optional budget, two or more people, one recipient each, nobody draws themselves, each person sees only their own result, a redo needs confirmation and replaces the previous result |
+| First consumer app, architecture | The gift-exchange context (draw, version, assignment), one assignment per participant and version, who may configure, redo and reveal |
+| First consumer app, test plan | The draw scenario: unique recipient other than self, another person's result blocked, a redo replaces the result |
+| First consumer app, API description | A run route (participants, budget, date, redo confirmation, expected version) and a reveal-own route |
+| First consumer app, UI prototype | The prototype draw logic (a shuffle where each person gives to the next) and its reveal screen |
 | House rules | `BUNDLES_FULL_SPECS_DETAILS.md` (REQ-ARCH-001/002, REQ-RUNTIME-002/003, REQ-UI-002/003, REQ-SEC-004/005/006, REQ-TEST-003), `BUNDLES_FIX_RULES.md`, the house agent rules, SeedKit contract (format, access pattern, `canForActor`) |
 
 ## 0. Findings that shaped the contract
 
 | # | Finding | Effect |
 |---|---|---|
-| F1 | The mockup `drawPairs()` shuffles and links each person to the next: every result is **one single cycle**. Only (n−1)! of the !n derangements can come out (n = 5: 24 of 44), so it is not uniform over valid assignments, and it uses `Math.random` | Contract samples uniform derangements (§6). "Single cycle" is offered as an explicit mode, not the default (Q-DK-1). The first consumer app must not port the mockup code |
+| F1 | The prototype shuffles and links each person to the next: every result is **one single cycle**. Only (n−1)! of the !n derangements can come out (n = 5: 24 of 44), so it is not uniform over valid assignments, and it uses a non-cryptographic random source | Contract samples uniform derangements (§6). "Single cycle" is offered as an explicit mode, not the default (Q-DK-1). The first consumer app must not port the prototype code |
 | F2 | Rejection sampling over uniform permutations is exactly uniform on the accepted set, but with exclusions the acceptance rate can be tiny (one valid assignment out of n!) | Feasibility check first; bounded attempts; exact DP sampler for n ≤ 16 when rejection runs out; else a typed "too constrained" error, nothing written (§6.3, Q-DK-2) |
-| F3 | With n = 2 the result is known to both; with n = 3 the two derangements are both 3-cycles, so knowing your own recipient reveals the whole draw | Documented; `DrawResult::inferable` flag (n ≤ 3) so the host can warn the organizer; minimum stays 2 as Q-10 says (Q-DK-5) |
-| F4 | The OpenAPI returns `recipientName`; a bundle only knows opaque refs | Reveal returns `ParticipantRef` + version; the host resolves the display name (and must not reveal more than that) |
-| F5 | The OpenAPI has no read endpoint for the draw's public state (version, participant count, budget, date, drawn at) and no field for exclusions | Bundle offers `status()` (no pairs) and exclusions in the run command; the first consumer app decides whether to add them (findings list in the report) |
-| F6 | `PUT …/draw` already requires `If-Match` | Maps to the expected-version check of §8 (ETag = `"draw-<id>-v<n>"`) |
+| F3 | With n = 2 the result is known to both; with n = 3 the two derangements are both 3-cycles, so knowing your own recipient reveals the whole draw | Documented; `DrawResult::inferable` flag (n ≤ 3) so the host can warn the organizer; minimum stays 2 as the product requirements say (Q-DK-5) |
+| F4 | The consumer's reveal answers a display name; a bundle only knows opaque refs | Reveal returns `ParticipantRef` + version; the host resolves the display name (and must not reveal more than that) |
+| F5 | The consumer's API has no read of the draw's public state (version, participant count, budget, date, drawn at) and no field for exclusions | Bundle offers `status()` (no pairs) and exclusions in the run command; the first consumer app decides whether to add them (findings list in the report) |
+| F6 | The consumer's run route already requires an expected version (`If-Match`) | Maps to the expected-version check of §8 (ETag = `"draw-<id>-v<n>"`) |
 | F7 | Storage of pairs is plain data: anyone with database access reads the whole draw | Optional `AssignmentCipherInterface` port (Q-DK-4); default plain, documented |
 
 ## 1. Purpose and non-goals
@@ -313,7 +322,7 @@ a pair, a name or the exclusion list (only digests and counts).
 
 | Threat | Control |
 |---|---|
-| Member reads someone else's result | Reveal keyed by the authenticated actor, never by a parameter; current version only; 404 for non-givers; P-08 isolation test |
+| Member reads someone else's result | Reveal keyed by the authenticated actor, never by a parameter; current version only; 404 for non-givers; isolation test (five members) |
 | Result leaks in a bulk payload / cache | No pair in `status()`, events, audit, logs, plan payload; `no-store` documented; Twig component fetches on click |
 | Organizer peeks | `DRAW_VIEW_ALL` off by default; when on, every view audited (Q-DK-3) |
 | Biased or predictable draw | CSPRNG only, architecture test bans other sources, canonical order, uniformity tests (§13) |
@@ -343,7 +352,7 @@ a pair, a name or the exclusion list (only digests and counts).
 - Uniformity: n = 4 has 9 derangements: 90 000 draws, chi-square at α = 0.001 against uniform; n = 5 couples
   (exact count via DP) same test; exact sampler alone tested the same way; SingleCycle n = 5 (24 cycles).
 - Feasibility: Hall-violation fixtures (one person excluded from everyone, two people allowed only one recipient).
-- P-08 scenario: five members, run, each reveals own (unique, ≠ self), foreign reveal ⇒ 404, redo with confirmation
+- Isolation scenario: five members, run, each reveals own (unique, ≠ self), foreign reveal ⇒ 404, redo with confirmation
   ⇒ new version, old reveal impossible, redo without confirmation ⇒ `DRAW_005`, stale ⇒ `DRAW_006`.
 - Concurrency: two connections redoing (one wins, one `DRAW_006`), reveal racing redo, replay after deadlock.
 - Worker mode: two requests in one kernel, different actors, no leak. Standard host + DDD host test kernels.
@@ -378,11 +387,11 @@ could become a provider-backed setting later if a host needs it per group.
 
 ## 16. First consumer app adoption notes
 
-- Map `PUT /api/v1/plans/{planId}/draw` to `configure` + `run` (`If-Match` → `expectedVersion`, `confirmRedraw`
-  → `confirmRedraw`, `memberIds` → participant refs, `budgetCents` → `Money` with the plan currency, `drawDate` →
-  `ExchangeDate`); `GET …/draw/me` to `revealOwn`, resolving `recipientName` host-side, `no-store`.
-- Replace the mockup `drawPairs()` logic in any real client; never draw in the browser.
-- Decide whether to add exclusions and a status read to the OpenAPI (F5).
+- Map the run route to `configure` + `run` (`If-Match` → `expectedVersion`, redo confirmation → `confirmRedraw`,
+  members → participant refs, budget → `Money`, date → `ExchangeDate`); map the reveal route to `revealOwn`, resolving
+  the display name host-side, answered `no-store`.
+- Replace the prototype draw logic in any real client; never draw in the browser.
+- Decide whether to add exclusions and a status read to the API (F5).
 
 ## 17. Owner decisions (Q-DK, 2026-12-13)
 
@@ -420,3 +429,10 @@ could become a provider-backed setting later if a host needs it per group.
 | §2 locales (7) | 10 (en, es, ca, eu, gl, fr, pt, it, de, nl) | House minimum (REQ-I18N-002) |
 | §2 demos Symfony 7.4 + 8.2 | One demo, Symfony 8.2 / PHP 8.5 / MySQL 9.7 | House demo layout (one `demo/symfony8`); Symfony 7.4 is covered by the CI matrix |
 | §9 console event "channel console" | The console calls `canForActor(system, …)` then the same event (actor `system`, no user) | Listeners tell the console apart by the `system` actor |
+| §11 exclusions are trusted organizer input | `run()` refuses exclusions that leave a participant fewer than two possible recipients or givers when n ≥ 3 (`DRAW_009`, 422, new code) | Security audit QDA-1 / QDA-8: an organizer could force a pair (and learn it) with exclusions, and a hostile exclusion list should be refused before any graph work |
+| §5.2 `inferable` | Also true when exclusions force a pair (exact in derangement mode; exact in single-cycle mode up to `exact_cycle_max_participants`, matching test above); stored on the version (`inferable` column) so `status()` and replays return it | QDA-1: a forced pair is deducible by whoever knows the exclusions |
+| §8.1 / Q-DK-9 digests SHA-256 | HMAC-SHA-256 keyed from `kernel.secret`; `exclusions_digest` nullable (cleared by erasure) | QDA-3: refs are short and guessable, a plain hash can be brute-forced from a database dump; the digests are only compared for idempotent replays |
+| §10 events and audit "after the commit" | Inside a host transaction they wait for the host's outermost commit (DBAL middleware marks, boundaries run at level 0) | QDA-4: a savepoint release is not a commit; nothing runs inside the driver commit, so listeners may write on the same connection |
+| §12 erasure | `forgetActor()` (and the command's `--actor`) erases an organizer's ref in `created_by` / `drawn_by`; erasure recomputes the participants digest with the placeholder and clears the exclusions digest; `exportParticipantData()` returns a `ParticipantDataExport` with the organized draws too | QDA-2 |
+| §9 guard | With a user in the token, the actor passed must be the checker's `actorFor(user)` | QDA-7: no acting as another actor |
+| §14 settings | Every setting is env-only (REQ-RUNTIME-004 rule 6), no settings port; `retention.superseded_days` (deletes data) and `security.organizer_can_view_all` (privacy) fail closed at compile time | Same classification as the house accepted for JoinLinkKit; see [CONFIGURATION.md](CONFIGURATION.md#runtime-settings) |

@@ -20,6 +20,9 @@ use Nowo\DrawKitBundle\Domain\Port\IdGeneratorInterface;
 use Nowo\DrawKitBundle\Domain\Port\ParticipantDirectoryInterface;
 use Nowo\DrawKitBundle\Domain\Port\RandomSourceInterface;
 use Nowo\DrawKitBundle\Domain\Port\WriteRunnerInterface;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitBoundaryListener;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitMiddleware;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\ConnectionOnlyRegistry;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\DbalDrawStore;
 use Nowo\DrawKitBundle\Infrastructure\Dbal\DbalWriteRunner;
@@ -119,14 +122,16 @@ final class ServiceDefinitions
             $config['cipher'] !== null ? new Reference($config['cipher']) : null,
             $events,
             $logger,
+            '%kernel.secret%',
         ]))->setPublic(true)->addTag('monolog.logger', ['channel' => 'draw_kit']));
         $container->setAlias(DrawOperationsInterface::class, DrawOperations::class)->setPublic(true);
 
         $container->setDefinition(CommandSupport::class, new Definition(CommandSupport::class, [new Reference('translator', ContainerInterface::NULL_ON_INVALID_REFERENCE)]));
         $operations = new Reference(DrawOperationsInterface::class);
-        $container->setDefinition(StatusCommand::class, (new Definition(StatusCommand::class, [$operations, new Reference(CommandSupport::class)]))->addTag('console.command', ['command' => 'nowo:draw-kit:status']));
-        $container->setDefinition(ForgetParticipantCommand::class, (new Definition(ForgetParticipantCommand::class, [$operations, new Reference(CommandSupport::class)]))->addTag('console.command', ['command' => 'nowo:draw-kit:forget-participant']));
-        $container->setDefinition(PurgeCommand::class, (new Definition(PurgeCommand::class, [$operations]))->addTag('console.command', ['command' => 'nowo:draw-kit:purge']));
+        // REQ-SF-003: the commands carry #[AsCommand]; autoconfiguration registers them (no duplicate tag).
+        $container->setDefinition(StatusCommand::class, (new Definition(StatusCommand::class, [$operations, new Reference(CommandSupport::class)]))->setAutoconfigured(true));
+        $container->setDefinition(ForgetParticipantCommand::class, (new Definition(ForgetParticipantCommand::class, [$operations, new Reference(CommandSupport::class)]))->setAutoconfigured(true));
+        $container->setDefinition(PurgeCommand::class, (new Definition(PurgeCommand::class, [$operations]))->setAutoconfigured(true));
     }
 
     /**
@@ -152,9 +157,27 @@ final class ServiceDefinitions
             null,
             new Reference('nowo_transaction_doctrine.commit_ledger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
         ]))->addTag('monolog.logger', ['channel' => 'draw_kit']));
+        // Events and audit after the host's outermost commit when a unit joins a host transaction (REQ-ARCH-001 rule 7,
+        // QDA-4). The middleware wraps the host's connections (the bundle's one is the entity manager's, not known by
+        // name here); it only reports commits and rollbacks, and holds work only for the bundle's write runner.
+        $container->setDefinition(AfterCommitQueue::class, (new Definition(AfterCommitQueue::class, [$logger]))
+            ->addTag('kernel.reset', ['method' => 'reset'])
+            ->addTag('monolog.logger', ['channel' => 'draw_kit']));
+        $boundary = (new Definition(AfterCommitBoundaryListener::class, [new Reference(AfterCommitQueue::class)]))
+            ->addTag('kernel.event_listener', ['event' => 'kernel.finish_request', 'method' => 'onFinishRequest', 'priority' => -1024])
+            ->addTag('kernel.event_listener', ['event' => 'kernel.terminate', 'method' => 'onBoundary', 'priority' => -1024])
+            ->addTag('kernel.event_listener', ['event' => 'console.terminate', 'method' => 'onBoundary', 'priority' => -1024]);
+        foreach (['Symfony\Component\Messenger\Event\WorkerMessageHandledEvent', 'Symfony\Component\Messenger\Event\WorkerMessageFailedEvent'] as $event) {
+            $boundary->addTag('kernel.event_listener', ['event' => $event, 'method' => 'onBoundary', 'priority' => -1024]);
+        }
+        $container->setDefinition(AfterCommitBoundaryListener::class, $boundary);
+        $container->setDefinition(AfterCommitMiddleware::class, (new Definition(AfterCommitMiddleware::class, [new Reference(AfterCommitQueue::class)]))
+            ->addTag('doctrine.middleware'));
         $container->setDefinition(DbalWriteRunner::class, new Definition(DbalWriteRunner::class, [
             new Reference($p . 'write_unit'),
             (new Definition(DoctrineTransactionRunner::class))->setFactory([DoctrineTransactionRunner::class, 'forConnection'])->setArguments([new Reference($p . 'connection'), 1, $logger]),
+            new Reference($p . 'connection'),
+            new Reference(AfterCommitQueue::class),
         ]));
         $container->setAlias(WriteRunnerInterface::class, DbalWriteRunner::class);
         $container->setDefinition(SchemaMetadataListener::class, (new Definition(SchemaMetadataListener::class, [$doctrine['table_prefix']]))

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\DrawKitBundle\Tests\Integration\Database;
 
+use DateTimeZone;
 use Nowo\DrawKitBundle\Application\AssignmentSampler;
 use Nowo\DrawKitBundle\Application\DrawKitSettings;
 use Nowo\DrawKitBundle\Application\DrawOperations;
@@ -12,6 +13,7 @@ use Nowo\DrawKitBundle\Domain\Draw\DrawAlgorithm;
 use Nowo\DrawKitBundle\Domain\Draw\DrawMode;
 use Nowo\DrawKitBundle\Domain\Draw\DrawRequest;
 use Nowo\DrawKitBundle\Domain\Draw\DrawResult;
+use Nowo\DrawKitBundle\Domain\Draw\DrawVersion;
 use Nowo\DrawKitBundle\Domain\Draw\ExclusionSet;
 use Nowo\DrawKitBundle\Domain\Event\AssignmentRevealedEvent;
 use Nowo\DrawKitBundle\Domain\Event\DrawConfiguredEvent;
@@ -20,6 +22,7 @@ use Nowo\DrawKitBundle\Domain\Event\DrawPerformedEvent;
 use Nowo\DrawKitBundle\Domain\Event\DrawRedoneEvent;
 use Nowo\DrawKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\DrawKitBundle\Domain\Exception\DrawNotFoundException;
+use Nowo\DrawKitBundle\Domain\Exception\ExclusionsTooRestrictiveException;
 use Nowo\DrawKitBundle\Domain\Exception\IdempotencyKeyReusedException;
 use Nowo\DrawKitBundle\Domain\Exception\InfeasibleDrawException;
 use Nowo\DrawKitBundle\Domain\Exception\InvalidParticipantsException;
@@ -48,6 +51,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 use function array_map;
 use function array_slice;
+use function count;
 use function in_array;
 use function json_encode;
 use function serialize;
@@ -55,7 +59,7 @@ use function sort;
 use function str_contains;
 
 /**
- * The operations end to end on the database (contract sections 7, 8, 12, 13; the first consumer app's P-08).
+ * The operations end to end on the database (contract sections 7, 8, 12, 13; the five-member isolation scenario).
  */
 final class DrawOperationsTest extends DatabaseTestCase
 {
@@ -269,21 +273,26 @@ final class DrawOperationsTest extends DatabaseTestCase
     #[Test]
     public function runValidatesTheParticipants(): void
     {
-        $operations = $this->operations(new DrawKitSettings(maxParticipants: 6, maxExclusionsPerParticipant: 1), new MapDirectory([], ['stranger']));
-        $draw       = $operations->configure(self::plan(), self::actor('org'));
-        $cases      = [
+        $operations          = $this->operations(new DrawKitSettings(maxParticipants: 6, maxExclusionsPerParticipant: 2), new MapDirectory([], ['stranger']));
+        [$pa, $pb, $pc, $pd] = self::people('a', 'b', 'c', 'd');
+        $draw                = $operations->configure(self::plan(), self::actor('org'));
+        $cases               = [
             [self::people('solo'), ExclusionSet::none(), NotEnoughParticipantsException::class],
             [self::people('a', 'b', 'c', 'd', 'e', 'f', 'g'), ExclusionSet::none(), NotEnoughParticipantsException::class],
             [self::people('a', 'b', 'a'), ExclusionSet::none(), InvalidParticipantsException::class],
             [self::people('a', 'b', 'stranger'), ExclusionSet::none(), InvalidParticipantsException::class],
-            [self::people('a', 'b', 'c'), ExclusionSet::none()->symmetric(new ParticipantRef('a'), new ParticipantRef('b'))->symmetric(new ParticipantRef('b'), new ParticipantRef('c')), InvalidParticipantsException::class],
-            [self::people('a', 'b', 'c'), ExclusionSet::none()->symmetric(new ParticipantRef('a'), new ParticipantRef('b')), InfeasibleDrawException::class],
+            [[$pa, $pb, $pc, $pd], ExclusionSet::none()->symmetric($pa, $pb)->symmetric($pb, $pc)->symmetric($pc, $pd)->symmetric($pa, $pc)->symmetric($pa, $pd), InvalidParticipantsException::class],
+            // One option left for a and b: a forced, deducible pair (QDA-1) is refused before any random draw.
+            [[$pa, $pb, $pc], ExclusionSet::none()->symmetric($pa, $pb), ExclusionsTooRestrictiveException::class],
+            [[$pa, $pb], ExclusionSet::none()->with($pa, $pb), InfeasibleDrawException::class],
+            // Everybody keeps two options, but a, b and c can only give to d and e (Hall): no valid draw.
+            [self::people('a', 'b', 'c', 'd', 'e'), ExclusionSet::none()->symmetric($pa, $pb)->symmetric($pb, $pc)->symmetric($pa, $pc), InfeasibleDrawException::class],
         ];
         foreach ($cases as [$people, $exclusions, $expected]) {
             try {
                 $operations->run(new DrawRequest($draw->id, $people, self::actor('org'), exclusions: $exclusions));
                 self::fail('Accepted an invalid run.');
-            } catch (NotEnoughParticipantsException|InvalidParticipantsException|InfeasibleDrawException $e) {
+            } catch (NotEnoughParticipantsException|InvalidParticipantsException|InfeasibleDrawException|ExclusionsTooRestrictiveException $e) {
                 self::assertSame($expected, $e::class);
             }
         }
@@ -340,18 +349,49 @@ final class DrawOperationsTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function aConfigurationWithOneValidAssignmentIsInferable(): void
+    public function exclusionsThatForceAPairAreInferableAndTheFlagIsStored(): void
     {
-        $operations      = $this->operations(new DrawKitSettings(maxAttempts: 1), seed: 4);
-        $draw            = $operations->configure(self::plan(), self::actor('org'));
-        [$a, $b, $c, $d] = self::people('a', 'b', 'c', 'd');
-        $exclusions      = ExclusionSet::none()->with($a, $c)->with($a, $d)->with($b, $a)->with($b, $d)->with($c, $a)->with($c, $b)->with($d, $b)->with($d, $c);
-        $inferable       = false;
-        for ($version = 0; $version < 12 && !$inferable; ++$version) {
-            $result    = $operations->run(new DrawRequest($draw->id, [$a, $b, $c, $d], self::actor('org'), $version, true, $exclusions));
-            $inferable = $result->algorithm === DrawAlgorithm::ExactDp && $result->inferable;
+        $this->gate->grants['viewer'] = ['view_status'];
+        $operations                   = $this->operations();
+        $draw                         = $operations->configure(self::plan(), self::actor('org'));
+        [$a, $b, $c, $d, $e]          = self::people('a', 'b', 'c', 'd', 'e');
+        // Everybody keeps two options, yet b gives to the same person in all four valid draws (QDA-1).
+        $exclusions = ExclusionSet::none()->with($b, $e)->with($c, $b)->with($c, $e)->with($e, $b)->with($e, $c);
+        $key        = new IdempotencyKey('forced-1');
+        $result     = $operations->run(new DrawRequest($draw->id, [$a, $b, $c, $d, $e], self::actor('org'), exclusions: $exclusions, idempotencyKey: $key));
+        self::assertTrue($result->inferable);
+        self::assertTrue($operations->status($draw->id, self::actor('viewer'))->inferable, 'status reads the stored flag');
+        $replay = $operations->run(new DrawRequest($draw->id, [$a, $b, $c, $d, $e], self::actor('org'), exclusions: $exclusions, idempotencyKey: $key));
+        self::assertSame([true, true], [$replay->replayed, $replay->inferable]);
+        self::assertTrue($this->audit->records[1]->context['inferable']);
+
+        $free = $operations->run(new DrawRequest($draw->id, [$a, $b, $c, $d, $e], self::actor('org'), 1, true));
+        self::assertFalse($free->inferable);
+        self::assertFalse($operations->status($draw->id, self::actor('viewer'))->inferable);
+    }
+
+    #[Test]
+    public function aGiverOrARecipientWithOneOptionIsRefused(): void
+    {
+        $operations = $this->operations(new DrawKitSettings(maxExclusionsPerParticipant: 8));
+        $draw       = $operations->configure(self::plan(), self::actor('org'));
+        $people     = self::people('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j');
+        // The audit's PoC: eight exclusions leave a one recipient (a → b always), or b one giver.
+        $giverSide     = ExclusionSet::none();
+        $recipientSide = ExclusionSet::none();
+        foreach (array_slice($people, 2) as $other) {
+            $giverSide     = $giverSide->with($people[0], $other);
+            $recipientSide = $recipientSide->with($other, $people[1]);
         }
-        self::assertTrue($inferable, 'the exact sampler counts one valid assignment');
+        foreach ([$giverSide, $recipientSide] as $exclusions) {
+            try {
+                $operations->run(new DrawRequest($draw->id, $people, self::actor('org'), exclusions: $exclusions));
+                self::fail('A forced pair was drawn.');
+            } catch (ExclusionsTooRestrictiveException $e) {
+                self::assertSame(['DRAW_009', 422], [$e->errorCode(), $e->httpStatus()]);
+            }
+        }
+        self::assertSame(0, $this->store->find($draw->id)?->currentVersion);
     }
 
     #[Test]
@@ -428,8 +468,15 @@ final class DrawOperationsTest extends DatabaseTestCase
             $operations->run(new DrawRequest($draw->id, self::people('ana', 'ben', 'carla'), self::actor('org')));
             $operations->run(new DrawRequest($draw->id, self::people('ana', 'ben', 'carla'), self::actor('org'), 1, true));
             $operations->run(new DrawRequest($other->id, self::people('dani', 'eva'), self::actor('org')));
+            $before = array_map(static fn (DrawVersion $version): string => $version->participantsDigest, $this->store->versions($draw->id));
 
             self::assertSame(1, $operations->forgetParticipant(new ParticipantRef('ben'), self::actor('dpo')));
+            // QDA-2: the stored digests named ben; the participants one is recomputed, the exclusions one cleared.
+            foreach ($this->store->versions($draw->id) as $position => $version) {
+                self::assertNotSame($before[$position], $version->participantsDigest);
+                self::assertNull($version->exclusionsDigest);
+            }
+            self::assertNotNull($this->store->versions($other->id)[0]->exclusionsDigest, 'other draws untouched');
             self::assertSame(0, $operations->forgetParticipant(new ParticipantRef('nobody'), self::actor('dpo')));
 
             $placeholders = [];
@@ -451,6 +498,34 @@ final class DrawOperationsTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function forgettingAnOrganizerReplacesTheirActorRefInEveryDraw(): void
+    {
+        $operations = $this->operations();
+        $draw       = $operations->configure(self::plan(), self::actor('org'));
+        $other      = $operations->configure(self::plan('plan-2'), self::actor('org'));
+        $operations->run(new DrawRequest($draw->id, self::people('a', 'b'), self::actor('org')));
+        $operations->run(new DrawRequest($other->id, self::people('c', 'd'), self::actor('org')));
+
+        self::assertCount(2, $operations->exportParticipantData(new ParticipantRef('x'), self::actor('org'))->organized);
+        self::assertSame(2, $operations->forgetActor(self::actor('org'), self::actor('dpo')));
+        self::assertSame(0, $operations->forgetActor(self::actor('org'), self::actor('dpo')));
+        foreach ([$draw, $other] as $one) {
+            self::assertStringStartsWith('erased:', (string) $this->store->find($one->id)?->createdBy);
+            self::assertStringStartsWith('erased:', $this->store->versions($one->id)[0]->drawnBy->value);
+        }
+        self::assertSame([], $this->store->drawsWithActor('org'));
+        self::assertSame([], $operations->exportParticipantData(new ParticipantRef('org'))->organized);
+        $audit = $this->audit->records[count($this->audit->records) - 1];
+        self::assertSame(['forget_actor', 0], [$audit->action, $audit->context['draws']]);
+        self::assertSame(['forget_actor', 2], [$this->audit->records[count($this->audit->records) - 2]->action, $this->audit->records[count($this->audit->records) - 2]->context['draws']]);
+        $racing                    = $this->operationsOn(new RacingStore($this->store, lockNothing: true));
+        $this->gate->grants['eve'] = ['configure'];
+        $operations->configure(self::plan('plan-3'), self::actor('eve'));
+        self::assertSame(0, $racing->forgetActor(self::actor('eve'), self::actor('dpo')), 'a draw deleted meanwhile is skipped');
+        self::assertSame([], $this->operationsOn(new RacingStore($this->store, findNothing: true))->exportParticipantData(new ParticipantRef('eve'))->organized, 'a draw deleted meanwhile is not exported');
+    }
+
+    #[Test]
     public function forgettingSkipsADrawDeletedMeanwhile(): void
     {
         $operations = $this->operations();
@@ -469,11 +544,17 @@ final class DrawOperationsTest extends DatabaseTestCase
         $operations->run(new DrawRequest($draw->id, self::people('a', 'b', 'c'), self::actor('org'), 1, true));
         $operations->run(new DrawRequest($draw->id, self::people('a', 'b', 'c'), self::actor('org'), 2, true));
 
-        $export = $operations->exportParticipantData(new ParticipantRef('a'));
+        $export = $operations->exportParticipantData(new ParticipantRef('a'))->assignments;
         self::assertCount(1, $export);
         self::assertSame([3, 'plan:plan-1', null], [$export[0]->version, (string) $export[0]->scope, $export[0]->revealedAt]);
         self::assertContains($export[0]->recipient->value, ['b', 'c']);
-        self::assertSame([], $operations->exportParticipantData(new ParticipantRef('z')));
+        self::assertSame([], $operations->exportParticipantData(new ParticipantRef('z'))->assignments);
+        self::assertSame([], $operations->exportParticipantData(new ParticipantRef('a'))->organized);
+        $organized = $operations->exportParticipantData(new ParticipantRef('org'))->organized;
+        self::assertCount(1, $organized);
+        self::assertSame([true, [1, 2, 3], 'plan:plan-1'], [$organized[0]->created, $organized[0]->versionsDrawn, (string) $organized[0]->scope]);
+        self::assertTrue($organized[0]->drawId->equals($draw->id));
+        self::assertEquals($this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'), $organized[0]->createdAt->format('Y-m-d H:i:s'));
 
         self::assertSame(0, $operations->purge(self::actor('system')));
         $this->clock->modify('+31 days');

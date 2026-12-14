@@ -31,7 +31,7 @@ REQ-TEST-011), `make test-e2e` (Playwright, demo running) and `make demo-screens
 ## What the demo shows
 
 0.1.0 has no controllers or pages of its own (Q-DK-8), so the demo is a host that exposes the bundle's application
-operations on its own routes, the way the first consumer app maps `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`:
+operations on its own routes, the way a real host maps a run route and a reveal-own route:
 
 - **Host ports** (`src/Draw`): `DemoAccessChecker` (the organizer `org` configures, runs, redoes and views the status;
   the members reveal their own recipient and view the status; nobody views every pair; the console only reads the
@@ -48,12 +48,9 @@ operations on its own routes, the way the first consumer app maps `PUT /plans/{i
 - Users `org`, `alice`, `bob`, `carol`, `dan`, `eve`, password `demo` (in-memory, demo only). The organizer is not a
   participant and cannot see the pairs (`organizer_can_view_all: false`).
 
-![Overview](images/demo/overview.webp)
-
-| Organize | Reveal |
-| --- | --- |
-| ![Organize, light](images/demo/organizer-light.webp) | ![Reveal, light](images/demo/reveal-light.webp) |
-| ![Organize, dark](images/demo/organizer-dark.webp) | ![Reveal, dark](images/demo/reveal-dark.webp) |
+| Status | Organize | Reveal |
+| --- | --- | --- |
+| ![Status without pairs](images/demo/overview.webp) | ![Organize](images/demo/organizer.webp) | ![Reveal own recipient](images/demo/reveal.webp) |
 
 ## Run it in production mode
 
@@ -82,7 +79,7 @@ The image is the same; the environment decides:
 ## PHP version policy
 
 Symfony 8 demos run on the **newest PHP minor published in the official FrankenPHP images** that the demo's
-`require.php` (`>=8.4,<8.7`) allows: today PHP **8.5**. The demo pins Symfony `8.2.*` (`extra.symfony.require`,
+`require.php` (`>=8.4,<8.6`) allows: today PHP **8.5**. The demo pins Symfony `8.2.*` (`extra.symfony.require`,
 REQ-DEMO-012). When FrankenPHP ships a newer PHP and the constraint allows it, the image moves in a follow-up change
 (REQ-DEMO-010).
 

@@ -12,9 +12,11 @@ use Nowo\DrawKitBundle\Domain\Draw\DrawMode;
 use Nowo\DrawKitBundle\Domain\Draw\DrawRequest;
 use Nowo\DrawKitBundle\Domain\Draw\DrawVersion;
 use Nowo\DrawKitBundle\Domain\Draw\DrawVersionStatus;
+use Nowo\DrawKitBundle\Domain\Exception\NoAssignmentException;
 use Nowo\DrawKitBundle\Domain\Model\ActorRef;
 use Nowo\DrawKitBundle\Domain\Model\DrawId;
 use Nowo\DrawKitBundle\Domain\Model\ExchangeDate;
+use Nowo\DrawKitBundle\Domain\Model\IdempotencyKey;
 use Nowo\DrawKitBundle\Domain\Model\Money;
 use Nowo\DrawKitBundle\Domain\Model\ParticipantRef;
 use Nowo\DrawKitBundle\Infrastructure\Doctrine\Entity\DrawAssignmentRow;
@@ -73,6 +75,34 @@ final class DbalDrawStoreTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function lookAlikeRowsWrittenBehindTheBundlesBackNeverMatch(): void
+    {
+        // QDA-6: rows with a trailing space or another case (as a loose PAD SPACE / _ci collation would match them).
+        $this->gate->grants['bob'] = ['reveal'];
+        $operations                = $this->operations();
+        $draw                      = $operations->configure(self::plan(), self::actor('org'));
+        $operations->run(new DrawRequest($draw->id, self::people('Bob', 'carol', 'dan'), self::actor('org'), idempotencyKey: new IdempotencyKey('Key-1')));
+        $this->connection->insert('nowo_draw_assignment', ['draw_id' => $draw->id->value, 'version' => 1, 'giver_ref' => 'bob ', 'recipient_ref' => 'zed']);
+        $this->connection->insert('nowo_draw', ['id' => '00000000-0000-7000-8000-0000000100aa', 'scope_kind' => 'plan', 'scope_id' => 'plan-1 ', 'scope_slot' => '', 'mode' => 'derangement', 'current_version' => 0, 'row_version' => 1, 'created_by' => 'org', 'created_at' => '2026-12-01 09:00:00', 'updated_at' => '2026-12-01 09:00:00']);
+
+        self::assertNull($this->store->findAssignment($draw->id, 1, new ParticipantRef('bob')));
+        self::assertNull($this->store->findAssignment($draw->id, 1, new ParticipantRef('BOB')));
+        self::assertNotNull($this->store->findAssignment($draw->id, 1, new ParticipantRef('Bob')));
+        self::assertCount(1, $this->store->findByScope(self::plan()));
+        self::assertNull($this->store->findVersionByIdempotencyKey($draw->id, 'key-1'));
+        self::assertNotNull($this->store->findVersionByIdempotencyKey($draw->id, 'Key-1'));
+        self::assertSame([], $operations->exportParticipantData(new ParticipantRef('bob'))->assignments);
+        try {
+            $operations->revealOwn($draw->id, self::actor('bob'));
+            self::fail('A look-alike row was revealed.');
+        } catch (NoAssignmentException) {
+            self::addToAssertionCount(1);
+        }
+        self::assertSame(0, $operations->forgetParticipant(new ParticipantRef('bob'), self::actor('dpo')));
+        self::assertNotNull($this->store->findAssignment($draw->id, 1, new ParticipantRef('Bob')), 'Bob was not erased');
+    }
+
+    #[Test]
     public function revealsAreMarkedOnce(): void
     {
         $operations = $this->operations();
@@ -99,13 +129,13 @@ final class DbalDrawStoreTest extends DatabaseTestCase
             self::assertSame(1999, (int) $row->budgetMinor);
             $version = $manager->getRepository(DrawVersionRow::class)->findOneBy(['drawId' => $draw->id->value]);
             self::assertInstanceOf(DrawVersionRow::class, $version);
-            self::assertSame(['current', 2, 'rejection'], [$version->status, $version->participantCount, $version->algorithm]);
+            self::assertSame(['current', 2, 'rejection', true], [$version->status, $version->participantCount, $version->algorithm, $version->inferable]);
             self::assertCount(2, $manager->getRepository(DrawAssignmentRow::class)->findBy(['drawId' => $draw->id->value]));
             $manager->close();
         }
         $at = new DateTimeImmutable();
         self::assertSame('x', (new DrawAssignmentRow('d', 1, 'g', 'x', null))->recipientRef);
-        self::assertSame('k', (new DrawVersionRow('d', 1, 2, 'p', 'e', 'derangement', 'rejection', 1, 'current', 'org', $at, null, 'k'))->idempotencyKey);
+        self::assertSame('k', (new DrawVersionRow('d', 1, 2, 'p', 'e', 'derangement', 'rejection', 1, false, 'current', 'org', $at, null, 'k'))->idempotencyKey);
         self::assertSame('', (new DrawRow('d', 'plan', 'p', '', 'derangement', null, null, null, 0, 1, 'org', $at, $at))->scopeSlot);
     }
 
@@ -114,7 +144,7 @@ final class DbalDrawStoreTest extends DatabaseTestCase
     {
         $operations = $this->operations();
         $draw       = $operations->configure(self::plan(), self::actor('org'));
-        $version    = new DrawVersion($draw->id, 1, 2, 'p', 'e', DrawMode::Derangement, DrawAlgorithm::Rejection, 1, DrawVersionStatus::Current, self::actor('org'), new DateTimeImmutable());
+        $version    = new DrawVersion($draw->id, 1, 2, 'p', 'e', DrawMode::Derangement, DrawAlgorithm::Rejection, 1, false, DrawVersionStatus::Current, self::actor('org'), new DateTimeImmutable());
         $this->expectException(LengthException::class);
         $this->store->storeVersion($version, [[new ParticipantRef('a'), str_repeat('x', 256)], [new ParticipantRef('b'), 'a']]);
     }
@@ -123,11 +153,7 @@ final class DbalDrawStoreTest extends DatabaseTestCase
     public function theAttributeMappingAndAnotherPrefixGiveTheSameSchema(): void
     {
         $connection = TestDatabase::fresh('attribute', 'acme_');
-        $names      = $connection->createSchemaManager()->introspectTableNames();
-        $found      = [];
-        foreach ($names as $name) {
-            $found[] = $name->getUnqualifiedName()->getValue();
-        }
+        $found      = TestDatabase::tableNames($connection);
         foreach (['acme_draw', 'acme_draw_version', 'acme_draw_assignment'] as $table) {
             self::assertContains($table, $found);
         }

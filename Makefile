@@ -56,7 +56,6 @@ help:
 	@echo "  validate-phpdoc        Fail when a class or public method in src/ has no PHPDoc (REQ-CS-001)"
 	@echo "  validate-translations  YAML syntax + key parity of the 10 locales (REQ-MAKE-004 / REQ-I18N-002)"
 	@echo "  check-no-raw-html-form No raw form tags in bundle or demo Twig (REQ-TWIG-005)"
-	@echo "        twig/extra-bundle in the package and every Twig demo (REQ-TWIG-004)"
 	@echo "  check-open-prs         Fail if unresolved open GitHub PRs remain (REQ-REL-003)"
 	@echo "  setup-hooks            Install git hooks (REQ-GIT-001)"
 	@echo ""

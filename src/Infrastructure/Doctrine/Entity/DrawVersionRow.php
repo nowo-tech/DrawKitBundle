@@ -32,14 +32,16 @@ class DrawVersionRow
         public readonly int $participantCount,
         #[ORM\Column(name: 'participants_digest', type: 'string', length: 64)]
         public readonly string $participantsDigest,
-        #[ORM\Column(name: 'exclusions_digest', type: 'string', length: 64)]
-        public readonly string $exclusionsDigest,
+        #[ORM\Column(name: 'exclusions_digest', type: 'string', length: 64, nullable: true)]
+        public readonly ?string $exclusionsDigest,
         #[ORM\Column(name: 'mode', type: 'string', length: 16)]
         public readonly string $mode,
         #[ORM\Column(name: 'algorithm', type: 'string', length: 16)]
         public readonly string $algorithm,
         #[ORM\Column(name: 'attempts', type: 'integer')]
         public readonly int $attempts,
+        #[ORM\Column(name: 'inferable', type: 'boolean')]
+        public readonly bool $inferable,
         #[ORM\Column(name: 'status', type: 'string', length: 16)]
         public readonly string $status,
         #[ORM\Column(name: 'drawn_by', type: 'string', length: 128)]

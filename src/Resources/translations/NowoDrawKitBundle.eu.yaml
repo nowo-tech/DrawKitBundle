@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'Zozketa aldatu egin da bitartean; kargatu berriro eta saiatu berriro.'
     DRAW_007: 'Ez dago erakusteko esleipenik.'
     DRAW_008: 'Eskaera-gako hau beste zozketa baterako erabili da jada.'
+    DRAW_009: 'Parte-hartzaile bakoitzak gutxienez bi hartzaile eta bi emaile posible izan behar ditu; kendu salbuespenen bat. Ez da ezer gorde.'
     ACCESS_001: 'Zozketa ez dago edo ez da ikusgai.'
     ACCESS_002: 'Sarbidea ukatuta.'
     CONFLICT_001: 'Datu-baseak idazketa ukatu du blokeo-gatazka baten ondorioz; ez da ezer gorde. Saiatu geroago.'

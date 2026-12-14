@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\DrawKitBundle\Tests\Support;
 
 use Doctrine\Common\EventManager;
+use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
@@ -17,12 +18,23 @@ use Doctrine\ORM\Events;
 use Doctrine\ORM\Mapping\Driver\AttributeDriver;
 use Doctrine\ORM\Mapping\Driver\SimplifiedXmlDriver;
 use Doctrine\ORM\Tools\SchemaTool;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitMiddleware;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\AfterCommit\AfterCommitQueue;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\ConnectionOnlyRegistry;
+use Nowo\DrawKitBundle\Infrastructure\Dbal\DbalWriteRunner;
 use Nowo\DrawKitBundle\Infrastructure\Doctrine\SchemaMetadataListener;
+use Nowo\TransactionDoctrine\DoctrineTransactionRunner;
+use Nowo\TransactionDoctrine\WriteUnit\WriteUnit;
+use Nowo\TransactionDoctrine\WriteUnit\WriteUnitPolicy;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\ClockInterface;
 
+use function array_values;
 use function dirname;
 use function getenv;
 use function is_dir;
 use function is_string;
+use function method_exists;
 use function mkdir;
 use function sys_get_temp_dir;
 
@@ -65,11 +77,59 @@ final class TestDatabase
     }
 
     /**
-     * A new connection.
+     * A new connection; with `$afterCommit`, through the bundle's after-commit middleware (as DoctrineBundle wires it).
+     * DBAL 3 and 4 (DsnParser, middlewares).
      */
-    public static function connection(): Connection
+    public static function connection(?AfterCommitQueue $afterCommit = null): Connection
     {
-        return DriverManager::getConnection((new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url()));
+        $config = new DbalConfiguration();
+        if ($afterCommit instanceof AfterCommitQueue) {
+            $config->setMiddlewares([new AfterCommitMiddleware($afterCommit)]);
+        }
+
+        $connection = DriverManager::getConnection((new DsnParser(['mysql' => 'pdo_mysql', 'pgsql' => 'pdo_pgsql', 'sqlite' => 'pdo_sqlite']))->parse(self::url()), $config);
+        // DBAL 3 nests transactions without savepoints unless asked (DoctrineBundle `use_savepoints: true`, the
+        // documented host setting); DBAL 4 always uses them.
+        // @phpstan-ignore function.alreadyNarrowedType (true on DBAL 4 only; the helper also runs on DBAL 3)
+        if (method_exists($connection, 'getNestTransactionsWithSavepoints') && !$connection->getNestTransactionsWithSavepoints()) {
+            $connection->setNestTransactionsWithSavepoints(true);
+        }
+
+        return $connection;
+    }
+
+    /**
+     * The table names of the connection's database (DBAL 3 and 4).
+     *
+     * @return list<string>
+     */
+    public static function tableNames(Connection $connection): array
+    {
+        $manager = $connection->createSchemaManager();
+        // @phpstan-ignore function.alreadyNarrowedType (true on DBAL 4 only; the helper also runs on DBAL 3)
+        if (!method_exists($manager, 'introspectTableNames')) {
+            return array_values($manager->listTableNames());
+        }
+        $found = [];
+        foreach ($manager->introspectTableNames() as $name) {
+            $found[] = $name->getUnqualifiedName()->getValue();
+        }
+
+        return $found;
+    }
+
+    /**
+     * The production write runner on a connection: transaction-doctrine write unit (replays on deadlock and lock-wait
+     * timeout) around a savepoint-aware DBAL transaction, with the after-commit queue.
+     */
+    public static function writer(Connection $connection, ?AfterCommitQueue $afterCommit = null, ?ClockInterface $clock = null, ?LoggerInterface $logger = null): DbalWriteRunner
+    {
+        return new DbalWriteRunner(
+            new WriteUnit(new ConnectionOnlyRegistry($connection), new WriteUnitPolicy(3), null, $clock, $logger),
+            DoctrineTransactionRunner::forConnection($connection, 1, $logger),
+            $connection,
+            $afterCommit,
+        );
     }
 
     /**
@@ -107,9 +167,9 @@ final class TestDatabase
     /**
      * A fresh database: connection and empty bundle tables.
      */
-    public static function fresh(string $mapping = 'xml', string $prefix = 'nowo_'): Connection
+    public static function fresh(string $mapping = 'xml', string $prefix = 'nowo_', ?AfterCommitQueue $afterCommit = null): Connection
     {
-        $connection = self::connection();
+        $connection = self::connection($afterCommit);
         self::reset(self::entityManager($connection, $mapping, $prefix));
 
         return $connection;

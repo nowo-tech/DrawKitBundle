@@ -8,6 +8,7 @@
 - [DDD host](#ddd-host)
 - [Validation](#validation)
 - [Runtime settings](#runtime-settings)
+- [Translations](#translations)
 
 Root key `nowo_draw_kit`. The tree is strict: unknown keys, out-of-range values and inconsistent combinations fail the
 container build (REQ-SF-006).
@@ -97,5 +98,55 @@ Every range above is checked by the tree; the cross-field rules are `limits.min_
 
 ## Runtime settings
 
-REQ-RUNTIME-004: none of the 0.1 settings is switchable at runtime; all are structural. `organizer_can_view_all` may
-become a provider-backed setting later ([ROADMAP.md](ROADMAP.md)).
+REQ-RUNTIME-004: every setting is **env-only** (rule 6). None is read from the database and the bundle ships no
+settings port, because each one is a security or privacy control, deletes data, or decides the schema and the
+services. The configuration tree refuses an invalid value when the container compiles, so a bad value fails closed and
+never reaches a request. Set the values from environment variables in the host's `config/packages/nowo_draw_kit.yaml`
+(for example `superseded_days: '%env(int:DRAW_KIT_SUPERSEDED_DAYS)%'`). The same list is in code as
+`DrawKitSettings::SETTINGS`.
+
+| Setting | Type | Default | Secret | Env-only | Why env-only |
+| --- | --- | --- | --- | --- | --- |
+| `one_per_scope` | bool | `true` | no | yes | Schema slot of the unique key (bootstrap) |
+| `default_mode` | `derangement` \| `single_cycle` | `derangement` | no | yes | What a draw guarantees (bootstrap) |
+| `limits.min_participants` | int 2..500 | `2` | no | yes | Security control (draw bounds) |
+| `limits.max_participants` | int 2..5000 | `500` | no | yes | Security control (CPU bound) |
+| `limits.max_exclusions_per_participant` | int 0..100 | `4` | no | yes | Security control (CPU bound) |
+| `limits.max_attempts` | int 1..1 000 000 | `10000` | no | yes | Security control (CPU bound) |
+| `limits.exact_max_participants` | int 2..18 | `16` | no | yes | Security control (memory and CPU bound) |
+| `limits.exact_cycle_max_participants` | int 2..16 | `14` | no | yes | Security control (memory and CPU bound) |
+| `retention.superseded_days` | int 0..3650 | `30` | no | yes | Deletes data: a wrong value must fail closed, not purge |
+| `security.organizer_can_view_all` | bool | `false` | no | yes | Privacy control: who may see every pair (fails closed) |
+| `security.allow_unauthenticated` | bool | `false` | no | yes | Security control |
+| `audit.log_reveals` | bool | `true` | no | yes | Security control (audit trail) |
+
+The service ids (`participant_directory`, `scope_resolver`, `cipher`, `random_source`, `security.access_checker`,
+`audit.sink`), `doctrine.*` and `transaction.max_replays` are wiring, not settings: they are fixed when the container
+compiles.
+
+## Translations
+
+The error messages (`DRAW_*`, `ACCESS_001`, `CONFLICT_001`) are in the translation domain **`NowoDrawKitBundle`**
+under the `draw_kit.error.*` keys. They never contain a participant or a pair.
+
+**Locales shipped:** `en` (reference), `es`, `it`, `fr`, `pt`, `de`, `nl` (the house minimum, REQ-I18N-002) and `ca`,
+`eu`, `gl`. Each catalogue has exactly the keys of `en`; `make validate-translations` checks it.
+
+**Override a message (REQ-I18N-001).** The application's catalogue wins; the bundle is the fallback for keys you do
+not override.
+
+1. Use the same domain: `NowoDrawKitBundle`.
+2. Create `translations/NowoDrawKitBundle.<locale>.yaml` in the application.
+3. Copy only the keys you want to change:
+
+```yaml
+# translations/NowoDrawKitBundle.en.yaml
+draw_kit:
+  error:
+    DRAW_009: 'Each person needs at least two people they could give to, and two who could give to them.'
+```
+
+4. Clear the cache (`bin/console cache:clear`).
+
+For a locale the bundle does not ship, add a full `translations/NowoDrawKitBundle.<locale>.yaml` with every key of the
+`en` file.

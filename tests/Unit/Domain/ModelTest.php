@@ -83,8 +83,10 @@ final class ModelTest extends TestCase
         self::assertSame('"draw-' . self::ID . '-v3"', $result->etag(self::ID));
         self::assertFalse($result->replayed);
 
-        $version = new DrawVersion(new DrawId(self::ID), 1, 3, 'p', 'e', DrawMode::Derangement, DrawAlgorithm::Rejection, 1, DrawVersionStatus::Current, new ActorRef('org'), new DateTimeImmutable());
+        $version = new DrawVersion(new DrawId(self::ID), 1, 3, 'p', 'e', DrawMode::Derangement, DrawAlgorithm::Rejection, 1, true, DrawVersionStatus::Current, new ActorRef('org'), new DateTimeImmutable());
         self::assertTrue($version->isInferable());
+        self::assertTrue((new ActorRef('org'))->equals(new ActorRef('org')));
+        self::assertFalse((new ActorRef('org'))->equals(new ActorRef('Org')));
         self::assertNull($version->supersededAt);
     }
 

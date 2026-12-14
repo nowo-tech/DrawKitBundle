@@ -102,6 +102,25 @@ interface DrawStoreInterface
     public function replaceActor(DrawId $id, string $from, string $to): int;
 
     /**
+     * The draws whose `created_by` or one of whose versions' `drawn_by` is `$actor` (exact bytes), in id order.
+     *
+     * @return list<DrawId>
+     */
+    public function drawsWithActor(string $actor): array;
+
+    /**
+     * Every version of a draw, by number.
+     *
+     * @return list<DrawVersion>
+     */
+    public function versions(DrawId $id): array;
+
+    /**
+     * Replaces the stored digests of a version (after an erasure; null when it cannot be recomputed).
+     */
+    public function rewriteVersionDigests(DrawId $id, int $number, string $participantsDigest, ?string $exclusionsDigest): void;
+
+    /**
      * The current-version rows in which the participant gives, with their draw.
      *
      * @return list<array{0: Draw, 1: StoredAssignment}>

@@ -76,6 +76,72 @@ final class ExactCycleSampler
     }
 
     /**
+     * Whether some giver has the same recipient in every valid cycle (false when there is no cycle). `P` counts the
+     * paths from participant 0, `Q[T][w]` the paths that start at `w`, visit exactly `T` (participant 0 excluded) and
+     * end next to 0; the cycles using `u → w` are the sum over every `S` holding 0 and `u` but not `w` of
+     * `P[S][u] · Q[complement of S][w]` (O(2ⁿ·n²)). A giver whose cycles all use one recipient is a forced pair.
+     */
+    public function hasForcedPair(ParticipantGraph $graph): bool
+    {
+        $n     = $graph->size;
+        $full  = (1 << $n) - 1;
+        $paths = $this->table($graph);
+        if ($this->total($graph, $paths) === 0) {
+            return false;
+        }
+        $back = array_fill(0, ($full + 1) * $n, 0);
+        for ($mask = 2; $mask <= $full; $mask += 2) {
+            for ($start = 1; $start < $n; ++$start) {
+                $bit = 1 << $start;
+                if (($mask & $bit) === 0) {
+                    continue;
+                }
+                $rest = $mask ^ $bit;
+                if ($rest === 0) {
+                    $back[$mask * $n + $start] = $graph->allowed($start, 0) ? 1 : 0;
+
+                    continue;
+                }
+                $ways = 0;
+                for ($to = 1; $to < $n; ++$to) {
+                    if (($rest & (1 << $to)) !== 0 && $graph->allowed($start, $to)) {
+                        $ways += $back[$rest * $n + $to];
+                    }
+                }
+                $back[$mask * $n + $start] = $ways;
+            }
+        }
+        /** @var array<int, array<int, true>> $used recipients seen per giver */
+        $used = [];
+        for ($giver = 1; $giver < $n; ++$giver) {
+            if ($graph->allowed($giver, 0) && $paths[$full * $n + $giver] > 0) {
+                $used[$giver][0] = true;
+            }
+        }
+        for ($mask = 1; $mask < $full; $mask += 2) {
+            $outside = $full ^ $mask;
+            for ($giver = 0; $giver < $n; ++$giver) {
+                $before = $paths[$mask * $n + $giver];
+                if ($before === 0) {
+                    continue;
+                }
+                for ($recipient = 1; $recipient < $n; ++$recipient) {
+                    if (($outside & (1 << $recipient)) !== 0 && $graph->allowed($giver, $recipient) && $back[$outside * $n + $recipient] > 0) {
+                        $used[$giver][$recipient] = true;
+                    }
+                }
+            }
+        }
+        for ($giver = 0; $giver < $n; ++$giver) {
+            if (count($used[$giver] ?? []) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The number of cycles from the path table.
      *
      * @param array<int, int> $table

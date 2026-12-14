@@ -25,8 +25,6 @@ This manual explains how **GitHub Spec Kit** is set up and used in this reposito
 - [Troubleshooting](#troubleshooting)
 - [See also](#see-also)
 
----
-
 ## What Spec Kit adds
 
 GitHub Spec Kit is a **spec-driven development toolkit**. In Nowo bundles it provides:
@@ -206,7 +204,7 @@ find src -type f | wc -l
 
 The **Total production sources** row in `code-inventory.md` must match this count.
 
-In **DrawKitBundle**, the baseline inventory covers **155/155** files under `src/` (143 PHP classes, interfaces and enums, the two Doctrine XML mappings and ten translation catalogues) — see [`specs/001-baseline/code-inventory.md`](../specs/001-baseline/code-inventory.md).
+In **DrawKitBundle**, the baseline inventory covers **117/117** files under `src/` (104 PHP classes, interfaces and enums, the three Doctrine XML mappings and ten translation catalogues), in eleven categories with a coverage summary — see [`specs/001-baseline/code-inventory.md`](../specs/001-baseline/code-inventory.md).
 
 ---
 

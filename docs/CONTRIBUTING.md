@@ -23,7 +23,10 @@ expected to uphold it. Please report unacceptable behavior to **hectorfranco@now
    of the `db` Compose profile), `make cs-check`, `make phpstan`, `make validate-phpdoc`, `make igor`,
    `make validate-translations`, `composer deptrac` (layer rules).
 4. The demo: `make -C demo up-symfony8`, then `make test-e2e` and `make demo-smoke`.
-5. Pre-release: `make release-check`.
+5. Demo screenshots (REQ-DEMO-013): with the demo running, `make demo-screenshots` re-captures the three README images
+   (`docs/images/demo/overview.webp`, `organizer.webp`, `reveal.webp`) with Playwright and converts them to WebP;
+   commit them when the UI changes.
+6. Pre-release: `make release-check`.
 
 ## Code style
 
@@ -44,8 +47,9 @@ expected to uphold it. Please report unacceptable behavior to **hectorfranco@now
 - Coverage of `src/` (including `src/Testing`) stays at 100 % (`make test-coverage-100`).
 - The worker test (`tests/Integration/Worker`) must stay green: one kernel, many requests, no leaked grant, flat
   memory.
-- The uniformity tests (`tests/Unit/Application/UniformityTest`) must stay green: any change to the samplers keeps
-  every valid assignment equally likely.
+- The uniformity tests (`tests/Unit/Application/UniformityTest`, chi-square, and `ExhaustiveUniformityTest`, exact
+  enumeration of every random branch) must stay green: any change to the samplers keeps every valid assignment
+  equally likely.
 - Every file added, moved or removed under `src/` updates `specs/001-baseline/code-inventory.md` in the same pull
   request.
 

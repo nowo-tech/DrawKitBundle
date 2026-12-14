@@ -294,8 +294,9 @@ jobs:
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
-      # REQ-RUNTIME-003: the suite holds the two-connection race tests (redo under another redo's row lock, stale
-      # version, one draw per scope); every step is bounded so a hang fails fast.
+      # REQ-RUNTIME-003: the suite holds the two-process race tests through the production write runner (same
+      # idempotency key, reveal during a redo, first inserts of a scope, deadlock replay, redo under another lock) and
+      # the host-transaction tests; every step is bounded so a hang fails fast.
       - name: Database suite on SQLite
         timeout-minutes: 15
         run: vendor/bin/phpunit --no-coverage --testsuite Database
@@ -319,6 +320,22 @@ jobs:
         run: vendor/bin/phpunit --no-coverage --testsuite Database
 
       - name: Database suite on PostgreSQL 17
+        env:
+          NOWO_TEST_DATABASE_URL: pgsql://postgres@127.0.0.1:5432/app?serverVersion=17
+        timeout-minutes: 15
+        run: vendor/bin/phpunit --no-coverage --testsuite Database
+
+      # QDA-5: the bundle allows doctrine/dbal ^3.8.2 too; the same suite (races, host transactions) runs on DBAL 3.
+      - name: Switch to DBAL 3
+        run: composer update doctrine/dbal --with doctrine/dbal:^3.8.2 --with-all-dependencies --no-interaction --no-progress
+
+      - name: Database suite on MySQL 8.4 with DBAL 3
+        env:
+          NOWO_TEST_DATABASE_URL: mysql://root@127.0.0.1:3306/app?serverVersion=8.4.0&charset=utf8mb4
+        timeout-minutes: 15
+        run: vendor/bin/phpunit --no-coverage --testsuite Database
+
+      - name: Database suite on PostgreSQL 17 with DBAL 3
         env:
           NOWO_TEST_DATABASE_URL: pgsql://postgres@127.0.0.1:5432/app?serverVersion=17
         timeout-minutes: 15

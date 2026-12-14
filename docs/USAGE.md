@@ -35,15 +35,15 @@ use Nowo\DrawKitBundle\Domain\Draw\ExclusionSet;
 use Nowo\DrawKitBundle\Domain\Exception\DrawKitException;
 use Nowo\DrawKitBundle\Domain\Model\{ActorRef, DrawScope, ExchangeDate, Money, ParticipantRef};
 
-#[Route('/plans/{planId}/draw', methods: ['PUT'])]
-public function draw(string $planId, Request $request, DrawOperationsInterface $draws): JsonResponse
+#[Route('/groups/{groupId}/draw', methods: ['PUT'])]
+public function draw(string $groupId, Request $request, DrawOperationsInterface $draws): JsonResponse
 {
     $actor = new ActorRef($this->getUser()->getUserIdentifier());
     try {
-        $draw = $draws->configure(new DrawScope('plan', $planId), $actor, new Money($budgetCents, 'EUR'), new ExchangeDate($date));
+        $draw = $draws->configure(new DrawScope('group', $groupId), $actor, new Money($budgetMinor, 'EUR'), new ExchangeDate($date));
         $result = $draws->run(new DrawRequest(
             $draw->id,
-            array_map(static fn (string $id): ParticipantRef => new ParticipantRef($id), $memberIds),
+            array_map(static fn (string $id): ParticipantRef => new ParticipantRef($id), $participantIds),
             $actor,
             expectedVersion: $expectedVersionFromIfMatch,
             confirmRedraw: $confirmRedraw,
@@ -86,8 +86,9 @@ of your mapping directories.
 | `status(drawId, actor)` | `DRAW_VIEW_STATUS` | `DrawStatus` | Version, counts (`revealedCount`), budget, date, drawn at, `inferable`, `actorIsParticipant`, `actorHasRevealed`; no pair |
 | `viewAll(drawId, actor)` | `organizer_can_view_all` + `DRAW_VIEW_ALL` | `DrawAssignmentList` | Every view audited |
 | `forgetParticipant(ref, actor)` | none (host eraser / console) | draws changed | `erased:<uuid>` placeholder per draw, in every version and in `created_by` / `drawn_by` |
+| `forgetActor(forgotten, actor)` | none (host eraser / console `--actor`) | draws changed | `erased:<uuid>` in `created_by` / `drawn_by` of every draw (an organizer who is not a participant) |
 | `forgetScope(scope, actor)` | none | draws deleted | When the host deletes the scope |
-| `exportParticipantData(ref)` | none | `list<ParticipantDrawData>` | The subject's own current assignments as giver |
+| `exportParticipantData(ref, ?actor)` | none | `ParticipantDataExport` | `assignments`: the subject's own current assignments as giver; `organized`: draws they created or drew. Bypasses the reveal gate and does not set `revealed_at` ([PRIVACY.md](PRIVACY.md#export)) |
 | `purge(actor, ?now)` | none | versions deleted | Superseded versions older than `retention.superseded_days` |
 
 `DrawRequest` arguments: `drawId`, `participants` (iterable of `ParticipantRef`, input order irrelevant),
@@ -95,8 +96,11 @@ of your mapping directories.
 The same idempotency key with the same participants and exclusions returns the stored result (`replayed: true`);
 with others, `DRAW_008`.
 
-`DrawResult::inferable` is true for 3 or fewer participants or when only one valid assignment exists: warn the
-organizer that participants can deduce the whole draw.
+`DrawResult::inferable` is true for 3 or fewer participants, when only one valid assignment exists, or when the
+exclusions force a pair (a giver who can only end up with one recipient): warn the organizer that participants can
+deduce part or all of the draw. It is stored on the version, so `status()` and replays return it too. When n ≥ 3,
+exclusions that leave a participant fewer than two possible recipients or givers are refused (`DRAW_009`).
+Exclusions are trusted organizer input ([SECURITY.md](SECURITY.md#exclusions-are-an-organizer-trust-boundary)).
 
 ## Access
 
@@ -130,14 +134,16 @@ final readonly class PlanDrawAccessChecker implements DrawKitAccessCheckerInterf
 - In Twig or controllers: `is_granted('DRAW_REVEAL', draw.subject())` through `DrawKitVoter`.
 - `DRAW_VIEW_ALL` is refused before the checker is asked unless `security.organizer_can_view_all: true`.
 - The bundle checks "actor is a giver of the current version" itself after a granted reveal; a checker cannot widen it.
+- With a logged-in user, the actor passed to an operation must be the checker's `actorFor(user)`; otherwise the guard
+  denies (`ACCESS_002`), so a controller cannot act as another user by mistake.
 
 ## HTTP mapping
 
 | Host route (example) | Operation | Notes |
 | --- | --- | --- |
-| `PUT /plans/{id}/draw` | `configure` + `run` | `If-Match: "draw-<id>-v<n>"` → `expectedVersion`; answer with `ETag` from `DrawResult::etag()`; CSRF for session-authenticated forms |
-| `GET /plans/{id}/draw` | `status` | No pair; cacheable per user only |
-| `GET /plans/{id}/draw/me` | `revealOwn` | `Cache-Control: no-store, private`; never inside a bulk payload; resolve the display name host-side |
+| `PUT /groups/{id}/draw` | `configure` + `run` | `If-Match: "draw-<id>-v<n>"` → `expectedVersion`; answer with `ETag` from `DrawResult::etag()`; CSRF for session-authenticated forms |
+| `GET /groups/{id}/draw` | `status` | No pair; cacheable per user only |
+| `GET /groups/{id}/draw/me` | `revealOwn` | `Cache-Control: no-store, private`; never inside a bulk payload; resolve the display name host-side |
 
 Prefer a POST (with CSRF) for the reveal when `revealed_at` matters to you: the first call marks it.
 
@@ -154,6 +160,7 @@ Prefer a POST (with CSRF) for the reveal when `revealed_at` matters to you: the 
 | `DRAW_006` | `StaleDrawVersionException` | 412 | `expectedVersion` is not the current version |
 | `DRAW_007` | `NoAssignmentException` | 404 | Nothing to reveal for this actor |
 | `DRAW_008` | `IdempotencyKeyReusedException` | 409 | Key reused with other participants or exclusions |
+| `DRAW_009` | `ExclusionsTooRestrictiveException` | 422 | n ≥ 3 and a participant keeps fewer than two possible recipients or givers |
 | `ACCESS_001` | `DrawNotFoundException` | 404 | Unknown draw or scope |
 | `ACCESS_002` | `AccessDeniedException` | 403 | Refused by the guard |
 | `CONFLICT_001` / `002` | transaction-doctrine | 409 | Lock conflict after the replays |
@@ -171,15 +178,17 @@ Prefer a POST (with CSRF) for the reveal when `revealed_at` matters to you: the 
 | `AssignmentRevealedEvent` | draw id, version, **giver** ref, first reveal |
 | `DrawParticipantForgottenEvent` | draw id, rows changed |
 
-Dispatched after the commit. Send "the draw is ready" notifications from `DrawPerformedEvent`. Audit actions:
-`configure`, `run`, `redo`, `view_all`, `forget`, `forget_scope`, `purge` (context: ids, counts, digests).
+Dispatched after the commit: inside a host transaction, after the host's outermost commit, never inside it, so a
+listener may write on the same connection ([CONCURRENCY.md](CONCURRENCY.md#host-transactions)); a host rollback drops
+them. Send "the draw is ready" notifications from `DrawPerformedEvent`. Audit actions: `configure`, `run`, `redo`,
+`view_all`, `forget`, `forget_actor`, `forget_scope`, `purge` (context: ids, counts, digests, `inferable`).
 
 ## Console
 
 | Command | Exit codes | Notes |
 | --- | --- | --- |
 | `nowo:draw-kit:status <draw-id>` | 0, 1 | As the `system` actor through `canForActor()`; prints no pair |
-| `nowo:draw-kit:forget-participant <ref> --yes` | 0, 1, 2 (no `--yes`) | Erasure in every draw |
+| `nowo:draw-kit:forget-participant <ref> --yes [--actor <actor-ref>]` | 0, 1, 2 (no `--yes`) | Erasure in every draw; `--actor` also erases that organizer ref (defaults to `<ref>`) |
 | `nowo:draw-kit:purge` | 0 | Schedule it daily (cron / Scheduler) |
 
 ## Testing your integration

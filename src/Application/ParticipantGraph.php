@@ -9,8 +9,8 @@ use Nowo\DrawKitBundle\Domain\Exception\InvalidParticipantsException;
 use Nowo\DrawKitBundle\Domain\Model\ParticipantRef;
 
 use function count;
-use function hash;
 use function implode;
+use function min;
 use function sort;
 
 use const SORT_STRING;
@@ -90,22 +90,39 @@ final readonly class ParticipantGraph
     }
 
     /**
-     * SHA-256 (hex) of the sorted participant refs, one per line.
+     * The fewest options anybody has: the minimum over givers of their allowed recipients and over recipients of their
+     * allowed givers. With three or more participants the operations refuse fewer than two (DRAW_009): a single option
+     * is a forced, deducible pair.
      */
-    public function participantsDigest(): string
+    public function minimumOptions(): int
     {
-        $values = [];
-        foreach ($this->participants as $participant) {
-            $values[] = $participant->value;
+        $minimum = $this->size;
+        for ($person = 0; $person < $this->size; ++$person) {
+            $recipients = 0;
+            $givers     = 0;
+            for ($other = 0; $other < $this->size; ++$other) {
+                $recipients += $this->allowed($person, $other) ? 1 : 0;
+                $givers += $this->allowed($other, $person) ? 1 : 0;
+            }
+            $minimum = min($minimum, $recipients, $givers);
         }
 
-        return hash('sha256', implode("\n", $values));
+        return $minimum;
     }
 
     /**
-     * SHA-256 (hex) of the sorted directed exclusions (`giver index → recipient index` in canonical order).
+     * HMAC-SHA-256 (hex) of the sorted participant refs, one per line, under `$key` (QDA-3: a plain hash of guessable
+     * refs could be reversed by trying candidates).
      */
-    public function exclusionsDigest(): string
+    public function participantsDigest(string $key): string
+    {
+        return Digests::participants($this->participants, $key);
+    }
+
+    /**
+     * HMAC-SHA-256 (hex) of the sorted directed exclusions (`giver → recipient` in canonical order) under `$key`.
+     */
+    public function exclusionsDigest(string $key): string
     {
         $pairs = [];
         for ($giver = 0; $giver < $this->size; ++$giver) {
@@ -116,6 +133,6 @@ final readonly class ParticipantGraph
             }
         }
 
-        return hash('sha256', implode("\n\n", $pairs));
+        return Digests::hmac(implode("\n\n", $pairs), $key);
     }
 }

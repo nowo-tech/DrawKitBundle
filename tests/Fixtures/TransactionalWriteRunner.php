@@ -20,4 +20,9 @@ final readonly class TransactionalWriteRunner implements WriteRunnerInterface
     {
         return $this->connection->transactional(static fn (): mixed => $work());
     }
+
+    public function afterCommit(callable $work): void
+    {
+        $work();
+    }
 }

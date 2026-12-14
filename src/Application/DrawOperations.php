@@ -17,6 +17,8 @@ use Nowo\DrawKitBundle\Domain\Draw\DrawStatus;
 use Nowo\DrawKitBundle\Domain\Draw\DrawSubject;
 use Nowo\DrawKitBundle\Domain\Draw\DrawVersion;
 use Nowo\DrawKitBundle\Domain\Draw\DrawVersionStatus;
+use Nowo\DrawKitBundle\Domain\Draw\OrganizedDrawData;
+use Nowo\DrawKitBundle\Domain\Draw\ParticipantDataExport;
 use Nowo\DrawKitBundle\Domain\Draw\ParticipantDrawData;
 use Nowo\DrawKitBundle\Domain\Draw\RevealedAssignment;
 use Nowo\DrawKitBundle\Domain\Draw\StoredAssignment;
@@ -27,6 +29,7 @@ use Nowo\DrawKitBundle\Domain\Event\DrawPerformedEvent;
 use Nowo\DrawKitBundle\Domain\Event\DrawRedoneEvent;
 use Nowo\DrawKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\DrawKitBundle\Domain\Exception\DrawNotFoundException;
+use Nowo\DrawKitBundle\Domain\Exception\ExclusionsTooRestrictiveException;
 use Nowo\DrawKitBundle\Domain\Exception\IdempotencyKeyReusedException;
 use Nowo\DrawKitBundle\Domain\Exception\InfeasibleDrawException;
 use Nowo\DrawKitBundle\Domain\Exception\InvalidParticipantsException;
@@ -51,6 +54,7 @@ use Nowo\DrawKitBundle\Domain\Port\WriteRunnerInterface;
 use Psr\Clock\ClockInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
+use SensitiveParameter;
 
 use function count;
 
@@ -80,8 +84,11 @@ final readonly class DrawOperations implements DrawOperationsInterface
         private ?AssignmentCipherInterface $cipher = null,
         private ?EventDispatcherInterface $events = null,
         private ?LoggerInterface $logger = null,
+        #[SensitiveParameter]
+        private string $digestSecret = '',
         private FeasibilityChecker $feasibility = new FeasibilityChecker(),
         private AssignmentVerifier $verifier = new AssignmentVerifier(),
+        private ForcedPairDetector $forced = new ForcedPairDetector(),
     ) {
     }
 
@@ -117,8 +124,11 @@ final readonly class DrawOperations implements DrawOperationsInterface
 
             return $this->update($winner, $actor, $budget, $date, $mode);
         }
-        $this->events?->dispatch(new DrawConfiguredEvent($draw->id, $scope, true, $actor));
-        $this->audit->record(new DrawAuditRecord('configure', $actor, $scope, $draw->id, ['created' => true, 'mode' => $draw->mode->value]));
+        // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested); the queue drops it at kernel.reset.
+        $this->writer->afterCommit(function () use ($draw, $scope, $actor): void {
+            $this->events?->dispatch(new DrawConfiguredEvent($draw->id, $scope, true, $actor));
+            $this->audit->record(new DrawAuditRecord('configure', $actor, $scope, $draw->id, ['created' => true, 'mode' => $draw->mode->value]));
+        });
 
         return $draw;
     }
@@ -147,8 +157,10 @@ final readonly class DrawOperations implements DrawOperationsInterface
         }
         $now       = $this->now();
         $key       = $request->idempotencyKey?->value;
-        $version   = new DrawVersion($draw->id, $number, $graph->size, $graph->participantsDigest(), $graph->exclusionsDigest(), $mode, $sample->algorithm, $sample->attempts, DrawVersionStatus::Current, $request->actor, $now, null, $key);
-        $inferable = $graph->size <= DrawResult::INFERABLE_MAX || $sample->validCount === 1;
+        $digestKey = Digests::key($this->digestSecret);
+        // Inferable (QDA-1): two or three people, or exclusions that force a pair (every participant can deduce it).
+        $inferable = $graph->size <= DrawResult::INFERABLE_MAX || $this->forced->hasForcedPair($graph, $mode, $this->settings->exactCycleMaxParticipants);
+        $version   = new DrawVersion($draw->id, $number, $graph->size, $graph->participantsDigest($digestKey), $graph->exclusionsDigest($digestKey), $mode, $sample->algorithm, $sample->attempts, $inferable, DrawVersionStatus::Current, $request->actor, $now, null, $key);
 
         // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
         $replayed = $this->writer->write(function () use ($request, $version, $rows, $key): ?DrawVersion {
@@ -180,14 +192,17 @@ final readonly class DrawOperations implements DrawOperationsInterface
             return new DrawResult($replayed->number, $replayed->participantCount, $replayed->isInferable(), $replayed->algorithm, $replayed->attempts, true);
         }
 
-        $context = ['version' => $number, 'participants' => $graph->size, 'exclusions' => count($request->exclusions), 'algorithm' => $sample->algorithm->value, 'attempts' => $sample->attempts, 'participants_digest' => $version->participantsDigest];
-        if ($number > 1) {
-            $this->events?->dispatch(new DrawRedoneEvent($draw->id, $draw->scope, $number, $number - 1, $graph->size, $sample->algorithm, $request->actor));
-            $this->audit->record(new DrawAuditRecord('redo', $request->actor, $draw->scope, $draw->id, $context + ['superseded_version' => $number - 1]));
-        } else {
-            $this->events?->dispatch(new DrawPerformedEvent($draw->id, $draw->scope, $number, $graph->size, $sample->algorithm, $request->actor));
-            $this->audit->record(new DrawAuditRecord('run', $request->actor, $draw->scope, $draw->id, $context));
-        }
+        $context = ['version' => $number, 'participants' => $graph->size, 'exclusions' => count($request->exclusions), 'algorithm' => $sample->algorithm->value, 'attempts' => $sample->attempts, 'inferable' => $inferable, 'participants_digest' => $version->participantsDigest];
+        // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested); the queue drops it at kernel.reset.
+        $this->writer->afterCommit(function () use ($draw, $request, $number, $graph, $sample, $context): void {
+            if ($number > 1) {
+                $this->events?->dispatch(new DrawRedoneEvent($draw->id, $draw->scope, $number, $number - 1, $graph->size, $sample->algorithm, $request->actor));
+                $this->audit->record(new DrawAuditRecord('redo', $request->actor, $draw->scope, $draw->id, $context + ['superseded_version' => $number - 1]));
+            } else {
+                $this->events?->dispatch(new DrawPerformedEvent($draw->id, $draw->scope, $number, $graph->size, $sample->algorithm, $request->actor));
+                $this->audit->record(new DrawAuditRecord('run', $request->actor, $draw->scope, $draw->id, $context));
+            }
+        });
 
         return new DrawResult($number, $graph->size, $inferable, $sample->algorithm, $sample->attempts);
     }
@@ -217,10 +232,13 @@ final readonly class DrawOperations implements DrawOperationsInterface
         });
         [$row, $first] = $found;
         $recipient     = $this->open($row);
-        $this->events?->dispatch(new AssignmentRevealedEvent($drawId, $row->version, $participant, $first));
-        if ($this->settings->logReveals) {
-            $this->logger?->info('Draw {draw_id} version {version}: an assignment was revealed (first: {first}).', ['draw_id' => $drawId->value, 'version' => $row->version, 'first' => $first]);
-        }
+        // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested); the queue drops it at kernel.reset.
+        $this->writer->afterCommit(function () use ($drawId, $row, $participant, $first): void {
+            $this->events?->dispatch(new AssignmentRevealedEvent($drawId, $row->version, $participant, $first));
+            if ($this->settings->logReveals) {
+                $this->logger?->info('Draw {draw_id} version {version}: an assignment was revealed (first: {first}).', ['draw_id' => $drawId->value, 'version' => $row->version, 'first' => $first]);
+            }
+        });
 
         return new RevealedAssignment($row->version, $recipient, $first);
     }
@@ -266,6 +284,7 @@ final readonly class DrawOperations implements DrawOperationsInterface
         foreach ($draw->isDrawn() ? $this->store->assignments($drawId, $draw->currentVersion) : [] as $row) {
             $assignments[] = new Assignment($row->giver, $this->open($row));
         }
+        // Recorded at once, even inside a host transaction that may roll back: the pairs were shown.
         $this->audit->record(new DrawAuditRecord('view_all', $actor, $draw->scope, $drawId, ['version' => $draw->currentVersion, 'assignments' => count($assignments)]));
 
         return new DrawAssignmentList($draw->currentVersion, $assignments);
@@ -276,16 +295,19 @@ final readonly class DrawOperations implements DrawOperationsInterface
      */
     public function forgetParticipant(ParticipantRef $participant, ActorRef $actor): int
     {
-        $draws = 0;
-        $total = 0;
+        $digestKey = Digests::key($this->digestSecret);
+        $draws     = 0;
+        $total     = 0;
         foreach ($this->store->drawsWithGiver($participant) as $drawId) {
             // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
-            $rows = $this->writer->write(function () use ($drawId, $participant): int {
+            $rows = $this->writer->write(function () use ($drawId, $participant, $digestKey): int {
                 if (!$this->store->lock($drawId) instanceof Draw) {
                     return 0;
                 }
                 $placeholder = new ParticipantRef('erased:' . $this->ids->generate());
                 $changed     = 0;
+                /** @var array<int, list<ParticipantRef>> $givers the givers of every version after the erasure */
+                $givers = [];
                 foreach ($this->store->assignments($drawId) as $row) {
                     $recipient    = $this->open($row);
                     $giver        = $row->giver->equals($participant) ? $placeholder : $row->giver;
@@ -293,6 +315,14 @@ final readonly class DrawOperations implements DrawOperationsInterface
                     if ($giver !== $row->giver || $newRecipient !== $recipient) {
                         $this->store->rewriteAssignment($row, $giver, $this->seal($drawId, $row->version, $giver, $newRecipient));
                         ++$changed;
+                    }
+                    $givers[$row->version][] = $giver;
+                }
+                if ($changed > 0) {
+                    // The stored digests named the erased person (QDA-2): the participants one is recomputed with the
+                    // placeholder; the exclusions one cannot be (the exclusions are not stored) and is cleared.
+                    foreach ($givers as $version => $refs) {
+                        $this->store->rewriteVersionDigests($drawId, $version, Digests::participants($refs, $digestKey), null);
                     }
                 }
                 $this->store->replaceActor($drawId, $participant->value, $placeholder->value);
@@ -302,10 +332,35 @@ final readonly class DrawOperations implements DrawOperationsInterface
             if ($rows > 0) {
                 ++$draws;
                 $total += $rows;
-                $this->events?->dispatch(new DrawParticipantForgottenEvent($drawId, $rows));
+                // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested); the queue drops it at kernel.reset.
+                $this->writer->afterCommit(function () use ($drawId, $rows): void {
+                    $this->events?->dispatch(new DrawParticipantForgottenEvent($drawId, $rows));
+                });
             }
         }
-        $this->audit->record(new DrawAuditRecord('forget', $actor, null, null, ['draws' => $draws, 'rows' => $total]));
+        $this->writer->afterCommit(fn () => $this->audit->record(new DrawAuditRecord('forget', $actor, null, null, ['draws' => $draws, 'rows' => $total])));
+
+        return $draws;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function forgetActor(ActorRef $forgotten, ActorRef $actor): int
+    {
+        $draws = 0;
+        foreach ($this->store->drawsWithActor($forgotten->value) as $drawId) {
+            // @igor-ignore - the write runner calls the closure inside one write unit and keeps nothing.
+            $changed = $this->writer->write(function () use ($drawId, $forgotten): int {
+                if (!$this->store->lock($drawId) instanceof Draw) {
+                    return 0;
+                }
+
+                return $this->store->replaceActor($drawId, $forgotten->value, 'erased:' . $this->ids->generate());
+            });
+            $draws += $changed > 0 ? 1 : 0;
+        }
+        $this->writer->afterCommit(fn () => $this->audit->record(new DrawAuditRecord('forget_actor', $actor, null, null, ['draws' => $draws])));
 
         return $draws;
     }
@@ -316,7 +371,7 @@ final readonly class DrawOperations implements DrawOperationsInterface
     public function forgetScope(DrawScope $scope, ActorRef $actor): int
     {
         $deleted = $this->writer->write(fn (): int => $this->store->deleteScope($scope));
-        $this->audit->record(new DrawAuditRecord('forget_scope', $actor, $scope, null, ['draws' => $deleted]));
+        $this->writer->afterCommit(fn () => $this->audit->record(new DrawAuditRecord('forget_scope', $actor, $scope, null, ['draws' => $deleted])));
 
         return $deleted;
     }
@@ -324,14 +379,32 @@ final readonly class DrawOperations implements DrawOperationsInterface
     /**
      * {@inheritDoc}
      */
-    public function exportParticipantData(ParticipantRef $participant): array
+    public function exportParticipantData(ParticipantRef $participant, ?ActorRef $actor = null): ParticipantDataExport
     {
-        $data = [];
+        $assignments = [];
         foreach ($this->store->currentAssignmentsOf($participant) as [$draw, $row]) {
-            $data[] = new ParticipantDrawData($draw->id, $draw->scope, $row->version, $this->open($row), $row->revealedAt);
+            $assignments[] = new ParticipantDrawData($draw->id, $draw->scope, $row->version, $this->open($row), $row->revealedAt);
+        }
+        $actor ??= new ActorRef($participant->value);
+        $organized = [];
+        foreach ($this->store->drawsWithActor($actor->value) as $drawId) {
+            $draw = $this->store->find($drawId);
+            if (!$draw instanceof Draw) {
+                continue;
+            }
+            $drawn = [];
+            foreach ($this->store->versions($drawId) as $version) {
+                if ($version->drawnBy->equals($actor)) {
+                    $drawn[] = $version->number;
+                }
+            }
+            $created = $draw->createdBy->equals($actor);
+            if ($created || $drawn !== []) {
+                $organized[] = new OrganizedDrawData($drawId, $draw->scope, $created, $draw->createdAt, $drawn);
+            }
         }
 
-        return $data;
+        return new ParticipantDataExport($assignments, $organized);
     }
 
     /**
@@ -345,7 +418,7 @@ final readonly class DrawOperations implements DrawOperationsInterface
             $batch = $this->writer->write(fn (): int => $this->store->purgeSuperseded($before, $this->settings->purgeBatch));
             $purged += $batch;
         } while ($batch === $this->settings->purgeBatch);
-        $this->audit->record(new DrawAuditRecord('purge', $actor, null, null, ['versions' => $purged, 'days' => $this->settings->supersededDays]));
+        $this->writer->afterCommit(fn () => $this->audit->record(new DrawAuditRecord('purge', $actor, null, null, ['versions' => $purged, 'days' => $this->settings->supersededDays])));
 
         return $purged;
     }
@@ -368,17 +441,22 @@ final readonly class DrawOperations implements DrawOperationsInterface
 
             return $updated;
         });
-        $this->events?->dispatch(new DrawConfiguredEvent($updated->id, $updated->scope, false, $actor));
-        $this->audit->record(new DrawAuditRecord('configure', $actor, $updated->scope, $updated->id, ['created' => false, 'mode' => $updated->mode->value]));
+        // @igor-ignore - the write runner runs the closure after the commit (the host's, when nested); the queue drops it at kernel.reset.
+        $this->writer->afterCommit(function () use ($updated, $actor): void {
+            $this->events?->dispatch(new DrawConfiguredEvent($updated->id, $updated->scope, false, $actor));
+            $this->audit->record(new DrawAuditRecord('configure', $actor, $updated->scope, $updated->id, ['created' => false, 'mode' => $updated->mode->value]));
+        });
 
         return $updated;
     }
 
     /**
-     * The participant graph of a run, after the size, exclusion and membership rules (DRAW_001 / DRAW_002).
+     * The participant graph of a run, after the size, exclusion, option and membership rules (DRAW_001 / DRAW_002 /
+     * DRAW_009).
      *
      * @throws NotEnoughParticipantsException
      * @throws InvalidParticipantsException
+     * @throws ExclusionsTooRestrictiveException
      */
     private function graph(Draw $draw, DrawRequest $request): ParticipantGraph
     {
@@ -390,6 +468,11 @@ final readonly class DrawOperations implements DrawOperationsInterface
             throw new InvalidParticipantsException('Too many exclusions.');
         }
         $graph = ParticipantGraph::build($request->participants, $request->exclusions);
+        // QDA-1 / QDA-8: a giver with one possible recipient (or a recipient with one possible giver) is a forced pair
+        // everybody can deduce; refused early, before any matching or random draw.
+        if ($n >= 3 && $graph->minimumOptions() < 2) {
+            throw new ExclusionsTooRestrictiveException();
+        }
         foreach ($graph->participants as $participant) {
             if (!$this->directory->isMember($draw->scope, $participant)) {
                 throw new InvalidParticipantsException('A participant is not a member of the scope.');

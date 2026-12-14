@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'Le tirage a changé entre-temps ; rechargez-le et réessayez.'
     DRAW_007: 'Aucune attribution à révéler.'
     DRAW_008: 'Cette clé de requête a déjà servi pour un autre tirage.'
+    DRAW_009: 'Chaque participant doit garder au moins deux destinataires et deux donneurs possibles ; retirez des exclusions. Rien n''a été enregistré.'
     ACCESS_001: 'Le tirage n''existe pas ou n''est pas visible.'
     ACCESS_002: 'Accès refusé.'
     CONFLICT_001: 'La base de données a refusé l''écriture à cause d''un conflit de verrou ; rien n''a été enregistré. Réessayez plus tard.'

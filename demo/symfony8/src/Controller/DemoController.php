@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Draw\DemoAccessChecker;
 use App\Draw\DemoGroup;
 use App\Form\DrawType;
 use App\Form\LoginType;
@@ -40,9 +41,8 @@ use function is_string;
 use function sprintf;
 
 /**
- * Demo pages. Bundle 0.1.0 has no controllers: like the first consumer app's `PUT /plans/{id}/draw` and `GET /plans/{id}/draw/me`,
- * the host exposes the bundle's application operations ({@see DrawOperationsInterface}) on its own routes, with its own
- * access mapping ({@see \App\Draw\DemoAccessChecker}) and participant directory.
+ * Demo pages. Bundle 0.1.0 has no controllers: like a real host's run route and reveal-own route, the host exposes the bundle's application operations ({@see DrawOperationsInterface}) on its own routes, with its own
+ * access mapping ({@see DemoAccessChecker}) and participant directory.
  */
 final class DemoController extends AbstractController
 {
@@ -117,7 +117,7 @@ final class DemoController extends AbstractController
         }
 
         return $this->render('@NowoUiKit/page/form.html.twig', ['page' => new FormPage(
-            new PageHeader('Organize the draw', null !== $draw && $draw->isDrawn()
+            new PageHeader('Organize the draw', $draw !== null && $draw->isDrawn()
                 ? sprintf('Version %d is current. Running again needs the redo confirmation and invalidates it.', $draw->currentVersion)
                 : 'Choose who takes part, the budget, the date and the couples to keep apart, then run the draw.'),
             $form->createView(),
@@ -169,7 +169,7 @@ final class DemoController extends AbstractController
     #[Route('/login', name: 'demo_login', methods: ['GET', 'POST'])]
     public function login(AuthenticationUtils $auth): Response
     {
-        $form  = $this->createForm(LoginType::class, null, [
+        $form = $this->createForm(LoginType::class, null, [
             'action'        => $this->generateUrl('demo_login'),
             'last_username' => $auth->getLastUsername(),
             'target_path'   => $this->generateUrl('demo_home'),
@@ -188,7 +188,7 @@ final class DemoController extends AbstractController
         )], new Response(status: $error !== null ? 401 : 200));
     }
 
-    #[Route('/logout', name: 'demo_logout', methods: ['GET'])]
+    #[Route('/logout', name: 'demo_logout', methods: ['POST'])]
     public function logout(): never
     {
         throw new LogicException('Handled by the firewall.');
@@ -204,7 +204,7 @@ final class DemoController extends AbstractController
     private function run(ActorRef $actor, array $data): array
     {
         $budget = is_int($data['budget'] ?? null) ? new Money($data['budget'] * 100, 'EUR') : null;
-        $date   = is_string($data['date'] ?? null) && '' !== $data['date'] ? new ExchangeDate($data['date']) : null;
+        $date   = is_string($data['date'] ?? null) && $data['date'] !== '' ? new ExchangeDate($data['date']) : null;
         $mode   = DrawMode::from(is_string($data['mode'] ?? null) ? $data['mode'] : DrawMode::Derangement->value);
         $draw   = $this->draws->configure(DemoGroup::scope(), $actor, $budget, $date, $mode);
 
@@ -214,7 +214,7 @@ final class DemoController extends AbstractController
         }
         $exclusions = ExclusionSet::none();
         foreach (is_array($data['couples'] ?? null) ? $data['couples'] : [] as $couple) {
-            [$a, $b] = DemoGroup::COUPLES[$couple] ?? throw $this->createNotFoundException();
+            [$a, $b]    = DemoGroup::COUPLES[$couple] ?? throw $this->createNotFoundException();
             $exclusions = $exclusions->symmetric(new ParticipantRef($a), new ParticipantRef($b));
         }
         $expected = is_numeric($data['expected_version'] ?? null) ? (int) $data['expected_version'] : 0;
@@ -230,7 +230,7 @@ final class DemoController extends AbstractController
     {
         $user = $this->getUser();
 
-        return null !== $user ? new ActorRef($user->getUserIdentifier()) : null;
+        return $user !== null ? new ActorRef($user->getUserIdentifier()) : null;
     }
 
     /**

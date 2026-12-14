@@ -24,10 +24,21 @@ final class FeasibilityChecker
      */
     public function hasPerfectMatching(ParticipantGraph $graph): bool
     {
-        $n = $graph->size;
         if (!$graph->hasExclusions()) {
-            return $n >= 2;
+            return $graph->size >= 2;
         }
+
+        return $this->perfectMatching($graph) !== null;
+    }
+
+    /**
+     * One perfect matching (`recipients[giver]`), or null when none exists.
+     *
+     * @return array<int, int>|null
+     */
+    public function perfectMatching(ParticipantGraph $graph): ?array
+    {
+        $n         = $graph->size;
         $adjacency = [];
         for ($giver = 0; $giver < $n; ++$giver) {
             $adjacency[$giver] = [];
@@ -52,7 +63,7 @@ final class FeasibilityChecker
             }
         }
 
-        return $matched === $n;
+        return $n >= 2 && $matched === $n ? $matchGiver : null;
     }
 
     /**

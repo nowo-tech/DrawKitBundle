@@ -67,11 +67,14 @@ final class CommandsTest extends KernelTestCase
 
         $forget = $this->command('nowo:draw-kit:forget-participant', ['participant' => 'ana', '--yes' => true]);
         self::assertSame(Command::SUCCESS, $forget->getStatusCode());
-        self::assertStringContainsString('1 draw(s) changed.', $forget->getDisplay());
+        self::assertStringContainsString('1 draw(s) changed as participant, 0 as organizer.', $forget->getDisplay());
         self::assertEquals(0, $this->connection()->fetchOne("SELECT COUNT(*) FROM nowo_draw_assignment WHERE giver_ref = 'ana' OR recipient_ref = 'ana'"));
         $invalid = $this->command('nowo:draw-kit:forget-participant', ['participant' => ' ana', '--yes' => true]);
         self::assertSame(Command::FAILURE, $invalid->getStatusCode());
         self::assertStringContainsString('[DRAW_000]', $invalid->getDisplay());
+        $organizer = $this->command('nowo:draw-kit:forget-participant', ['participant' => 'nobody', '--actor' => 'org', '--yes' => true]);
+        self::assertStringContainsString('0 draw(s) changed as participant, 1 as organizer.', $organizer->getDisplay());
+        self::assertEquals(0, $this->connection()->fetchOne("SELECT COUNT(*) FROM nowo_draw WHERE created_by = 'org'"));
 
         $purge = $this->command('nowo:draw-kit:purge');
         self::assertSame(Command::SUCCESS, $purge->getStatusCode());

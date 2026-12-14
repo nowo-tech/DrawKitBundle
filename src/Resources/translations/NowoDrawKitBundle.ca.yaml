@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'El sorteig ha canviat mentrestant; torna''l a carregar i prova-ho de nou.'
     DRAW_007: 'No hi ha cap assignació per mostrar.'
     DRAW_008: 'Aquesta clau de petició ja s''ha fet servir per a un altre sorteig.'
+    DRAW_009: 'Cada participant ha de conservar com a mínim dos destinataris i dos donants possibles; treu alguna exclusió. No s''ha desat res.'
     ACCESS_001: 'El sorteig no existeix o no és visible.'
     ACCESS_002: 'Accés denegat.'
     CONFLICT_001: 'La base de dades ha rebutjat l''escriptura per un conflicte de bloqueig; no s''ha desat res. Torna-ho a provar més tard.'

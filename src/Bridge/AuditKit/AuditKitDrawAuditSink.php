@@ -10,7 +10,7 @@ use Nowo\DrawKitBundle\Domain\Port\DrawAuditSinkInterface;
 
 /**
  * Records draw audit entries in AuditKit's action log (`audit.auditkit`, contract section 10): action
- * `draw_kit.<configure|run|redo|view_all|forget|forget_scope|purge>`, `kind:id` of the scope as AuditKit scope, the
+ * `draw_kit.<configure|run|redo|view_all|forget|forget_actor|forget_scope|purge>`, `kind:id` of the scope as AuditKit scope, the
  * record's flat context (ids, counts, digests: never a pair). Called after commit, outside any bundle write unit;
  * AuditKit's recorder persists and flushes its own row.
  */

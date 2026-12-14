@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'De loting is intussen gewijzigd; laad haar opnieuw en probeer het nog eens.'
     DRAW_007: 'Er is geen toewijzing om te onthullen.'
     DRAW_008: 'Deze aanvraagsleutel is al gebruikt voor een andere loting.'
+    DRAW_009: 'Elke deelnemer moet minstens twee mogelijke ontvangers en twee mogelijke gevers houden; verwijder uitsluitingen. Er is niets opgeslagen.'
     ACCESS_001: 'De loting bestaat niet of is niet zichtbaar.'
     ACCESS_002: 'Toegang geweigerd.'
     CONFLICT_001: 'De database weigerde het schrijven door een vergrendelingsconflict; er is niets opgeslagen. Probeer het later opnieuw.'

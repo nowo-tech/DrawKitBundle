@@ -6,7 +6,7 @@ and **Deptrac** are the normative proof alongside the prose.
 
 ## Table of contents
 
-- [Layers kept in sync](#layers-kept-in-sync)
+- [Three layers in sync](#three-layers-in-sync)
 - [User stories](#user-stories)
 - [Bundle functional scope](#bundle-functional-scope)
 - [Validating the functional spec](#validating-the-functional-spec)
@@ -16,7 +16,11 @@ and **Deptrac** are the normative proof alongside the prose.
 - [GitHub Spec Kit](#github-spec-kit)
 - [See also](#see-also)
 
-## Layers kept in sync
+## Three layers in sync
+
+Three layers move together: the **GitHub Spec Kit baseline** (`specs/001-baseline/`), the **product behaviour**
+(integrator docs and tests) and the **traceability anchors** (`REQ-*` in the Makefile and CI). The design contract and
+the change log frame them.
 
 | Layer | Role | Where |
 | --- | --- | --- |
@@ -37,7 +41,7 @@ docs in the same pull request.
 | US-02 | **As a** participant, **I want** to see only my own recipient **so that** the draw stays secret. | `revealOwn()`, directory, guard | [USAGE.md](USAGE.md#operations) |
 | US-03 | **As an** organizer, **I want** to redo a draw only on purpose and from the version I saw **so that** nobody overwrites a draw by accident. | Versions, confirmation, expected version, idempotency | [CONCURRENCY.md](CONCURRENCY.md) |
 | US-04 | **As a** security owner, **I want** deny-by-default access, no pairs in events / audit / logs and an optional cipher **so that** results do not leak. | Guard, voter, event, audit, cipher port | [SECURITY.md](SECURITY.md) |
-| US-05 | **As a** data protection officer, **I want** export, erasure and retention **so that** the draw meets GDPR. | `exportParticipantData`, `forgetParticipant`, `forgetScope`, `purge` | [PRIVACY.md](PRIVACY.md) |
+| US-05 | **As a** data protection officer, **I want** export, erasure and retention **so that** the draw meets GDPR. | `exportParticipantData`, `forgetParticipant`, `forgetActor`, `forgetScope`, `purge` | [PRIVACY.md](PRIVACY.md) |
 | US-06 | **As a** platform maintainer, **I want** worker-mode safety and safe writes under contention **so that** the bundle runs on a kept-alive kernel next to live traffic. | Stateless services, write units, row locks | [FRANKENPHP-WORKER-AUDIT.md](FRANKENPHP-WORKER-AUDIT.md), [CONCURRENCY.md](CONCURRENCY.md) |
 
 ## Bundle functional scope
@@ -84,7 +88,7 @@ Coverage floor: **100 %** of `src/`. Any behaviour change ships with tests under
 | REQ-CS-001 | `Makefile` `validate-phpdoc` | PHPDoc on every class and public method |
 | REQ-CS-008 | `Makefile` `igor` | Igor worker-state audit |
 | REQ-ARCH-002 | `deptrac.yaml`, `composer deptrac` | Layer dependencies |
-| REQ-TWIG-004 / 005 | `Makefile` `check-twig-extra`, `check-no-raw-html-form` | Twig Extra in Twig demos; no raw form tags |
+| REQ-TWIG-005 | `Makefile` `check-no-raw-html-form` | No raw form tags in bundle or demo Twig |
 | REQ-REL-003 | `Makefile` `check-open-prs` | No open PRs left at release |
 | REQ-GIT-001 | `Makefile` `setup-hooks`, `check-no-cursor-coauthor`, `strip-cursor-coauthor-from-history`; CI job "Git history" | No agent co-author trailers |
 | REQ-RUNTIME-003 | CI job "Databases" | Real-database concurrency suite |
@@ -99,7 +103,8 @@ When scripted behaviour changes, update the matching anchor comment and this tab
    the worker test green.
 3. **Anchor scripts**: tooling changes keep or add their `REQ-*` comment.
 4. **Ship integrator docs**: USAGE / CONFIGURATION / ARCHITECTURE / SECURITY / CHANGELOG / UPGRADING whenever behaviour or
-   configuration changes; refresh `specs/001-baseline/code-inventory.md` when `src/` files change.
+   configuration changes; refresh `specs/001-baseline/code-inventory.md` when `src/` files change (the maintainer
+   checklist is in [SPEC-KIT.md](SPEC-KIT.md#maintainer-checklist)).
 
 ## Relationship to Engram
 

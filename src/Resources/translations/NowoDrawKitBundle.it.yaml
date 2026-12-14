@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'Il sorteggio è cambiato nel frattempo; ricaricalo e riprova.'
     DRAW_007: 'Nessuna assegnazione da rivelare.'
     DRAW_008: 'Questa chiave di richiesta è già stata usata per un altro sorteggio.'
+    DRAW_009: 'Ogni partecipante deve mantenere almeno due destinatari e due donatori possibili; rimuovi qualche esclusione. Non è stato salvato nulla.'
     ACCESS_001: 'Il sorteggio non esiste o non è visibile.'
     ACCESS_002: 'Accesso negato.'
     CONFLICT_001: 'Il database ha rifiutato la scrittura per un conflitto di lock; non è stato salvato nulla. Riprova più tardi.'

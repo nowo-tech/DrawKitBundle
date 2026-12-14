@@ -11,7 +11,7 @@ use Nowo\DrawKitBundle\Domain\Draw\DrawMode;
 use Nowo\DrawKitBundle\Domain\Draw\DrawRequest;
 use Nowo\DrawKitBundle\Domain\Draw\DrawResult;
 use Nowo\DrawKitBundle\Domain\Draw\DrawStatus;
-use Nowo\DrawKitBundle\Domain\Draw\ParticipantDrawData;
+use Nowo\DrawKitBundle\Domain\Draw\ParticipantDataExport;
 use Nowo\DrawKitBundle\Domain\Draw\RevealedAssignment;
 use Nowo\DrawKitBundle\Domain\Exception\DrawKitException;
 use Nowo\DrawKitBundle\Domain\Model\ActorRef;
@@ -38,7 +38,7 @@ interface DrawOperationsInterface
     /**
      * Draws (first run) or redraws (confirmed, expected version) and persists the version whole in one write unit.
      *
-     * @throws DrawKitException DRAW_001…006, DRAW_008, ACCESS_001 / ACCESS_002
+     * @throws DrawKitException DRAW_001…006, DRAW_008, DRAW_009, ACCESS_001 / ACCESS_002
      */
     public function run(DrawRequest $request): DrawResult;
 
@@ -70,16 +70,22 @@ interface DrawOperationsInterface
     public function forgetParticipant(ParticipantRef $participant, ActorRef $actor): int;
 
     /**
+     * Replaces `$forgotten` by a per-draw erased placeholder in `created_by` and `drawn_by` of every draw (GDPR erasure of
+     * an organizer, QDA-2); returns the draws changed. For the host's eraser and the console: no access check.
+     */
+    public function forgetActor(ActorRef $forgotten, ActorRef $actor): int;
+
+    /**
      * Deletes every draw of a scope the host removed; returns the draws deleted. No access check.
      */
     public function forgetScope(DrawScope $scope, ActorRef $actor): int;
 
     /**
-     * The participant's own data (GDPR export): the current draws they give in and their own recipient.
-     *
-     * @return list<ParticipantDrawData>
+     * The person's data (GDPR export): the current draws they give in with their own recipient, and the draws created
+     * or drawn by `$actor` (default: the actor with the participant's value, the identity mapping). No access check and
+     * no `revealed_at` change: the host's export flow is the gate.
      */
-    public function exportParticipantData(ParticipantRef $participant): array;
+    public function exportParticipantData(ParticipantRef $participant, ?ActorRef $actor = null): ParticipantDataExport;
 
     /**
      * Deletes the versions superseded more than `retention.superseded_days` ago; returns how many.

@@ -7,8 +7,9 @@
 | 0.1.x   | :white_check_mark: (tagged only after its immediate REQ-SEC-004 security audit) |
 | < 0.1.0 (unreleased `main` before the first tag) | :x: |
 
-DrawKitBundle is tagged 0.x per slice (0.1.0 core + console, 0.2.0 UI + Messenger), each after its immediate
-REQ-SEC-004 audit (an import is a write path); only the latest 0.x minor receives fixes until 1.0.0. See
+DrawKitBundle is tagged 0.x per slice (0.1.0 application operations + console, 0.2.0 Twig reveal component + cipher
+bridge), each after its immediate REQ-SEC-004 audit (a draw decides and stores who gives to whom); only the latest 0.x
+minor receives fixes until 1.0.0. See
 [docs/ROADMAP.md](../docs/ROADMAP.md).
 
 ## Reporting a Vulnerability
@@ -20,7 +21,7 @@ We take the security of DrawKitBundle seriously. If you believe you have found a
 
 Please include:
 
-- Type of issue (e.g., injection, path traversal, access bypass, deserialization risk, secret leak, etc.)
+- Type of issue (e.g., access bypass, a pair revealed to the wrong person, biased or predictable draw, injection, secret leak, etc.)
 - Affected file(s) and version/tag/commit
 - Steps to reproduce
 - Impact assessment

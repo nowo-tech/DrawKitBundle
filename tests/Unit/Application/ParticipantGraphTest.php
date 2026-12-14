@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\DrawKitBundle\Tests\Unit\Application;
 
+use Nowo\DrawKitBundle\Application\Digests;
 use Nowo\DrawKitBundle\Application\ParticipantGraph;
 use Nowo\DrawKitBundle\Domain\Draw\ExclusionSet;
 use Nowo\DrawKitBundle\Domain\Exception\InvalidParticipantsException;
@@ -24,10 +25,15 @@ final class ParticipantGraphTest extends TestCase
         self::assertFalse($graph->hasExclusions());
         self::assertFalse($graph->allowed(1, 1));
         self::assertTrue($graph->allowed(0, 1));
-        self::assertSame(hash('sha256', "Bob\nalice\ncarol"), $graph->participantsDigest());
-        self::assertSame(hash('sha256', ''), $graph->exclusionsDigest());
+        $key = Digests::key('host-secret');
+        self::assertSame(hash_hmac('sha256', 'nowo_draw_kit|digest|v1', 'host-secret'), $key);
+        self::assertSame(hash_hmac('sha256', "Bob\nalice\ncarol", $key), $graph->participantsDigest($key));
+        self::assertSame(hash_hmac('sha256', '', $key), $graph->exclusionsDigest($key));
+        self::assertNotSame(hash('sha256', "Bob\nalice\ncarol"), $graph->participantsDigest($key), 'keyed, not a plain hash (QDA-3)');
+        self::assertNotSame($graph->participantsDigest($key), $graph->participantsDigest(Digests::key('other-secret')));
         $same = ParticipantGraph::build([new ParticipantRef('alice'), new ParticipantRef('carol'), new ParticipantRef('Bob')], ExclusionSet::none());
-        self::assertSame($graph->participantsDigest(), $same->participantsDigest());
+        self::assertSame($graph->participantsDigest($key), $same->participantsDigest($key));
+        self::assertSame(2, $graph->minimumOptions());
     }
 
     #[Test]
@@ -39,7 +45,8 @@ final class ParticipantGraphTest extends TestCase
         self::assertTrue($graph->hasExclusions());
         self::assertFalse($graph->allowed(0, 1));
         self::assertTrue($graph->allowed(1, 0));
-        self::assertSame(hash('sha256', "a\nb"), $graph->exclusionsDigest());
+        self::assertSame(hash_hmac('sha256', "a\nb", 'k'), $graph->exclusionsDigest('k'));
+        self::assertSame(1, $graph->minimumOptions(), 'a has one recipient left, b one giver');
     }
 
     #[Test]

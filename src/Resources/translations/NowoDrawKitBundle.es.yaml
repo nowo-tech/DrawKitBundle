@@ -10,6 +10,7 @@ draw_kit:
     DRAW_006: 'El sorteo ha cambiado mientras tanto; recárgalo y vuelve a intentarlo.'
     DRAW_007: 'No hay ninguna asignación que mostrar.'
     DRAW_008: 'Esta clave de petición ya se usó para otro sorteo.'
+    DRAW_009: 'Cada participante debe conservar al menos dos posibles destinatarios y dos posibles remitentes; quita alguna exclusión. No se ha guardado nada.'
     ACCESS_001: 'El sorteo no existe o no es visible.'
     ACCESS_002: 'Acceso denegado.'
     CONFLICT_001: 'La base de datos ha rechazado la escritura por un conflicto de bloqueo; no se ha guardado nada. Inténtalo más tarde.'

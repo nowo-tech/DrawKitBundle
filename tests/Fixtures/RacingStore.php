@@ -15,19 +15,19 @@ use Nowo\DrawKitBundle\Domain\Port\DrawStoreInterface;
 
 /**
  * A store that loses races: the first scope lookup sees nothing and the insert loses to the unique key (the winner is
- * found afterwards, or never with `vanish`), or every row lock finds the draw gone (`lockNothing`).
+ * found afterwards, or never with `vanish`), or every row lock finds the draw gone (`lockNothing`), or every read by id does (`findNothing`).
  */
 final class RacingStore implements DrawStoreInterface
 {
     private bool $looked = false;
 
-    public function __construct(private readonly DrawStoreInterface $inner, private readonly bool $vanish = false, private readonly bool $lockNothing = false)
+    public function __construct(private readonly DrawStoreInterface $inner, private readonly bool $vanish = false, private readonly bool $lockNothing = false, private readonly bool $findNothing = false)
     {
     }
 
     public function find(DrawId $id): ?Draw
     {
-        return $this->inner->find($id);
+        return $this->findNothing ? null : $this->inner->find($id);
     }
 
     public function findByScope(DrawScope $scope): array
@@ -107,6 +107,21 @@ final class RacingStore implements DrawStoreInterface
     public function replaceActor(DrawId $id, string $from, string $to): int
     {
         return $this->inner->replaceActor($id, $from, $to);
+    }
+
+    public function drawsWithActor(string $actor): array
+    {
+        return $this->inner->drawsWithActor($actor);
+    }
+
+    public function versions(DrawId $id): array
+    {
+        return $this->inner->versions($id);
+    }
+
+    public function rewriteVersionDigests(DrawId $id, int $number, string $participantsDigest, ?string $exclusionsDigest): void
+    {
+        $this->inner->rewriteVersionDigests($id, $number, $participantsDigest, $exclusionsDigest);
     }
 
     public function currentAssignmentsOf(ParticipantRef $giver): array

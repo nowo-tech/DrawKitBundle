@@ -17,7 +17,8 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 /**
  * The guard (house access pattern, contract section 9), asked by the application layer before every operation:
  *
- * - with a security user: the checker's `can($user, …)`;
+ * - with a security user: the actor passed must be the user's actor ({@see actorFor()}, QDA-7), then the checker's
+ *   `can($user, …)`;
  * - without one (console, Messenger, a host's API token): `canForActor($actor, …)`;
  * - then `nowo_draw_kit.access_check` listeners may grant or deny (a deny sticks);
  * - `DRAW_VIEW_ALL` is refused whatever the checker or a listener says while `security.organizer_can_view_all` is off.
@@ -52,6 +53,11 @@ final readonly class DrawKitGuard implements DrawAccessGateInterface
     public function isGrantedForUser(DrawAction $action, DrawSubject $subject, ActorRef $actor, ?object $user): bool
     {
         if ($action === DrawAction::ViewAll && !$this->organizerCanViewAll) {
+            return false;
+        }
+        // QDA-7: with a security user, the actor passed by the caller must be that user's actor; an operation called
+        // for someone else (a forged or stale actor) is refused before any checker or listener sees it.
+        if ($user !== null && $this->checker->actorFor($user)?->equals($actor) !== true) {
             return false;
         }
         $default = $user !== null ? $this->checker->can($user, $action, $subject) : $this->checker->canForActor($actor, $action, $subject);

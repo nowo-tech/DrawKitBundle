@@ -66,7 +66,7 @@ final class DrawType extends AbstractType
             // Modern Web Guidance (forms): two exclusive options are visible radios, not a select.
             'expanded' => true,
             'attr'     => ['class' => 'nowo-ui-choice-group'],
-            'help'    => 'A single loop is not uniform over every valid assignment; it is an explicit choice.',
+            'help'     => 'A single loop is not uniform over every valid assignment; it is an explicit choice.',
         ]);
         $this->addWithDefaults($builder, 'couples', ChoiceType::class, [
             'label'    => 'Keep these couples apart',

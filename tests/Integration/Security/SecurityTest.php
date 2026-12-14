@@ -90,6 +90,19 @@ final class SecurityTest extends KernelTestCase
     }
 
     #[Test]
+    public function aLoggedInUserCannotActAsAnotherActor(): void
+    {
+        // QDA-7: with a user in the token, the passed actor must be the user's own actor.
+        $this->boot([], ['security' => true], 'ddd');
+        $this->login('alice', 'ROLE_ORGANIZER');
+        $guard   = $this->service(DrawKitGuard::class, DrawKitGuard::class);
+        $subject = new DrawSubject(new DrawScope('plan', 'p1'));
+        self::assertTrue($guard->isGranted(DrawAction::Run, $subject, new ActorRef('alice')));
+        self::assertFalse($guard->isGranted(DrawAction::Run, $subject, new ActorRef('bob')));
+        self::assertFalse($guard->isGranted(DrawAction::Reveal, $subject, new ActorRef('bob')));
+    }
+
+    #[Test]
     public function theShippedCheckers(): void
     {
         $subject = new DrawSubject(new DrawScope('plan', 'p1'));

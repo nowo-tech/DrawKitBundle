@@ -33,6 +33,14 @@ final readonly class ActorRef implements Stringable
     }
 
     /**
+     * Byte-for-byte equality (REQ-SEC-006).
+     */
+    public function equals(self $other): bool
+    {
+        return $this->value === $other->value;
+    }
+
+    /**
      * Whether this is the console actor.
      */
     public function isSystem(): bool
