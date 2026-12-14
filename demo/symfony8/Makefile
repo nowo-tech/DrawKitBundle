@@ -118,7 +118,7 @@ verify:
 release-check: update-bundle test verify
 
 # REQ-DEMO-013: Playwright in the official image (no Node on the host); the demo must be up (make up).
-PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.64.0-jammy
+PLAYWRIGHT_IMAGE ?= mcr.microsoft.com/playwright:v1.66.0-jammy
 
 # A fresh draw for the e2e run: drops the draw of the demo plan (the tables stay).
 reset-draw: ensure-up
