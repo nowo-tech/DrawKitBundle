@@ -1,0 +1,17 @@
+# NowoDrawKitBundle translations (en): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'A value is not valid.'
+    DRAW_001: 'A draw needs between 2 and the maximum number of participants.'
+    DRAW_002: 'The participants or the exclusions are not valid.'
+    DRAW_003: 'No valid draw exists with these exclusions; nothing was saved.'
+    DRAW_004: 'The draw is too constrained; remove some exclusions. Nothing was saved.'
+    DRAW_005: 'The draw already has a result: confirm that you want to redo it.'
+    DRAW_006: 'The draw changed in the meantime; reload it and try again.'
+    DRAW_007: 'There is no assignment to reveal.'
+    DRAW_008: 'This request key was already used for a different draw.'
+    DRAW_009: 'Each participant must keep at least two possible recipients and two possible givers; remove some exclusions. Nothing was saved.'
+    ACCESS_001: 'The draw does not exist or is not visible.'
+    ACCESS_002: 'Access denied.'
+    CONFLICT_001: 'The database kept refusing the write because of a lock conflict; nothing was saved. Retry later.'
+    CONFLICT_002: 'The database kept refusing the write because of a lock conflict after it was saved; reload the draw.'

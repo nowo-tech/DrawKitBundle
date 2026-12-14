@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>draw_assignment (the prefix and the binary collations are added by SchemaMetadataListener). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\DrawKitBundle\Infrastructure\Doctrine\Entity\DrawAssignmentRow" table="draw_assignment" read-only="true">
+        <indexes>
+            <index name="draw_assignment_giver_idx" columns="giver_ref"/>
+        </indexes>
+        <unique-constraints>
+            <unique-constraint name="draw_assignment_recipient_uniq" columns="draw_id,version,recipient_ref"/>
+        </unique-constraints>
+        <id name="drawId" type="string" column="draw_id" length="36"/>
+        <id name="version" type="integer" column="version"/>
+        <id name="giverRef" type="string" column="giver_ref" length="128"/>
+        <field name="recipientRef" type="string" column="recipient_ref" length="255"/>
+        <field name="revealedAt" type="datetime_immutable" column="revealed_at" nullable="true"/>
+    </entity>
+</doctrine-mapping>

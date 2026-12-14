@@ -1,0 +1,23 @@
+---
+description: Twig templates and public bundle assets
+globs:
+  - "templates/**/*.twig"
+  - "src/**/Resources/views/**/*.twig"
+  - "src/Resources/public/**/*"
+alwaysApply: false
+---
+
+DrawKitBundle 0.1 ships no Twig templates and no public assets (no `src/Resources/views`, no `src/Resources/public`).
+The Twig reveal component arrives in 0.2 with the Twig namespace `NowoDrawKitBundle`, UiKit scaffolds and FormKit
+forms (never raw `<form>` / `<input>` tags; `make check-no-raw-html-form`). Demo templates live in
+`demo/symfony8/templates`; demo e2e and screenshots: `make test-e2e`, `make demo-screenshots`.
+
+Prefer:
+- small, backward-compatible template and public asset changes
+- preserving current block structure
+- local DOM updates
+- reusing existing classes, ids, and hooks
+- minimal asset changes
+
+Do not edit generated files inside src/Resources/public/build.
+Do not rewrite entire templates or public asset trees for a local change.

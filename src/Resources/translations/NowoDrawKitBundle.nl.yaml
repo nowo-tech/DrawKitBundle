@@ -1,0 +1,17 @@
+# NowoDrawKitBundle translations (nl): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'Een waarde is ongeldig.'
+    DRAW_001: 'Een loting heeft tussen 2 deelnemers en het toegestane maximum nodig.'
+    DRAW_002: 'De deelnemers of de uitsluitingen zijn ongeldig.'
+    DRAW_003: 'Met deze uitsluitingen bestaat geen geldige loting; er is niets opgeslagen.'
+    DRAW_004: 'De loting is te beperkt; verwijder enkele uitsluitingen. Er is niets opgeslagen.'
+    DRAW_005: 'De loting heeft al een resultaat: bevestig dat je haar opnieuw wilt doen.'
+    DRAW_006: 'De loting is intussen gewijzigd; laad haar opnieuw en probeer het nog eens.'
+    DRAW_007: 'Er is geen toewijzing om te onthullen.'
+    DRAW_008: 'Deze aanvraagsleutel is al gebruikt voor een andere loting.'
+    DRAW_009: 'Elke deelnemer moet minstens twee mogelijke ontvangers en twee mogelijke gevers houden; verwijder uitsluitingen. Er is niets opgeslagen.'
+    ACCESS_001: 'De loting bestaat niet of is niet zichtbaar.'
+    ACCESS_002: 'Toegang geweigerd.'
+    CONFLICT_001: 'De database weigerde het schrijven door een vergrendelingsconflict; er is niets opgeslagen. Probeer het later opnieuw.'
+    CONFLICT_002: 'De database weigerde het schrijven door een vergrendelingsconflict na het opslaan; laad de loting opnieuw.'

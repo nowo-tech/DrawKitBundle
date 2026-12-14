@@ -1,0 +1,31 @@
+{#- REQ-DEMO-014: the demo runs inside UiKit's shared demo platform shell (@NowoUiKit/demo_platform/layout.html.twig):
+    the same top bar, aside, content width, theme and footer as every other nowo-tech bundle demo. This file only
+    declares the demo (nowo_ui_demo_platform). Bundle 0.1.0 has no pages of its own: the host pages call its operations. -#}
+{% extends '@NowoUiKit/demo_platform/layout.html.twig' %}
+{#- auth: signed out, the shell's "Sign in" button; signed in, the user menu of the header_end block below, whose logout
+    is a POST with a CSRF token (the shell's own menu only links a GET logout). -#}
+{% set nowo_ui_demo_platform = {
+    bundle: 'Draw Kit',
+    home_route: 'demo_home',
+    repository: 'https://github.com/nowo-tech/DrawKitBundle',
+    translation_domain: false,
+    locales: [],
+    auth: app.user ? false : {login_route: 'demo_login'},
+    nav: [
+        {label: 'Overview', route: 'demo_home'},
+        {label: 'Organize', route: 'demo_organizer'},
+        {label: 'My recipient', route: 'demo_reveal'},
+    ],
+} %}
+
+{% block nowo_ui_demo_platform_header_end %}
+    {%- if app.user -%}
+        {{ include('@NowoUiKitBundle/partials/_user_menu.html.twig', {
+            name: app.user.userIdentifier,
+            logout_path: path('demo_logout'),
+            logout_csrf: csrf_token('logout'),
+        }, false) }}
+    {%- endif -%}
+{% endblock %}
+
+{% block nowo_ui_document_title %}{% block title %}Draw Kit Bundle demo{% endblock %} — Symfony 8{% endblock %}

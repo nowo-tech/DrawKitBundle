@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Read-only mapping of <prefix>draw (the prefix and the binary collations are added by SchemaMetadataListener). -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\DrawKitBundle\Infrastructure\Doctrine\Entity\DrawRow" table="draw" read-only="true">
+        <unique-constraints>
+            <unique-constraint name="draw_scope_uniq" columns="scope_kind,scope_id,scope_slot"/>
+        </unique-constraints>
+        <id name="id" type="string" column="id" length="36"/>
+        <field name="scopeKind" type="string" column="scope_kind" length="32"/>
+        <field name="scopeId" type="string" column="scope_id" length="128"/>
+        <field name="scopeSlot" type="string" column="scope_slot" length="36"/>
+        <field name="mode" type="string" column="mode" length="16"/>
+        <field name="budgetMinor" type="bigint" column="budget_minor" nullable="true"/>
+        <field name="budgetCurrency" type="string" column="budget_currency" length="3" nullable="true"/>
+        <field name="exchangeDate" type="date_immutable" column="exchange_date" nullable="true"/>
+        <field name="currentVersion" type="integer" column="current_version"/>
+        <field name="rowVersion" type="integer" column="row_version"/>
+        <field name="createdBy" type="string" column="created_by" length="128"/>
+        <field name="createdAt" type="datetime_immutable" column="created_at"/>
+        <field name="updatedAt" type="datetime_immutable" column="updated_at"/>
+    </entity>
+</doctrine-mapping>

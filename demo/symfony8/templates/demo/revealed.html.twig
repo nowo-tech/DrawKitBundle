@@ -1,0 +1,19 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Your recipient{% endblock %}
+
+{% block nowo_ui_page_header %}
+    {{ include(nowo_ui_partial('page_header'), {
+        title: 'Your recipient',
+        intro: 'Keep it secret. This page is sent with Cache-Control: no-store, private.',
+    }) }}
+{% endblock %}
+
+{% block body %}
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'You give a present to', kind: 'content', testid: 'demo-revealed', revealed: revealed} %}
+        {% block section_body %}
+            <p><strong data-testid="demo-recipient">{{ revealed.recipient.value }}</strong></p>
+            <p class="nowo-ui-muted" data-testid="demo-revealed-version">Draw version {{ revealed.version }}{{ revealed.firstReveal ? ', first time you look' : '' }}.</p>
+        {% endblock %}
+    {% endembed %}
+{% endblock %}

@@ -1,0 +1,40 @@
+# Demo only: in-memory users (password "demo", plaintext) and the form login of the demo. Who may do what on the draw
+# is the host's access checker (App\Draw\DemoAccessChecker), reached through the bundle's voter (DRAW_* attributes).
+security:
+    password_hashers:
+        Symfony\Component\Security\Core\User\InMemoryUser: plaintext
+    providers:
+        demo_users:
+            memory:
+                users:
+                    org:   { password: demo, roles: [ROLE_USER] }
+                    alice: { password: demo, roles: [ROLE_USER] }
+                    bob:   { password: demo, roles: [ROLE_USER] }
+                    carol: { password: demo, roles: [ROLE_USER] }
+                    dan:   { password: demo, roles: [ROLE_USER] }
+                    eve:   { password: demo, roles: [ROLE_USER] }
+    firewalls:
+        dev:
+            pattern: ^/(_(profiler|wdt)|css|images|js|bundles)/
+            security: false
+        main:
+            lazy: true
+            provider: demo_users
+            form_login:
+                login_path: demo_login
+                check_path: demo_login
+                default_target_path: demo_home
+                enable_csrf: true
+            logout:
+                path: demo_logout
+                target: demo_home
+                # POST with a CSRF token only (token id "logout", field _csrf_token): a GET or a forged request is refused.
+                enable_csrf: true
+    access_control:
+        - { path: '^/(organizer|reveal)(/|$)', roles: IS_AUTHENTICATED_FULLY }
+        - { path: '^/', roles: PUBLIC_ACCESS }
+
+when@test:
+    security:
+        password_hashers:
+            Symfony\Component\Security\Core\User\InMemoryUser: plaintext

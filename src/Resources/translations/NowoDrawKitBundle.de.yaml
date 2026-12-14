@@ -1,0 +1,17 @@
+# NowoDrawKitBundle translations (de): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'Ein Wert ist ungültig.'
+    DRAW_001: 'Eine Auslosung braucht zwischen 2 und der erlaubten Höchstzahl an Teilnehmenden.'
+    DRAW_002: 'Die Teilnehmenden oder die Ausschlüsse sind ungültig.'
+    DRAW_003: 'Mit diesen Ausschlüssen gibt es keine gültige Auslosung; nichts wurde gespeichert.'
+    DRAW_004: 'Die Auslosung ist zu stark eingeschränkt; entferne Ausschlüsse. Nichts wurde gespeichert.'
+    DRAW_005: 'Die Auslosung hat bereits ein Ergebnis: bestätige, dass du sie wiederholen willst.'
+    DRAW_006: 'Die Auslosung hat sich inzwischen geändert; lade sie neu und versuche es erneut.'
+    DRAW_007: 'Es gibt keine Zuordnung zum Aufdecken.'
+    DRAW_008: 'Dieser Anfrageschlüssel wurde bereits für eine andere Auslosung verwendet.'
+    DRAW_009: 'Jede Person muss mindestens zwei mögliche Empfänger und zwei mögliche Schenkende behalten; entferne Ausschlüsse. Es wurde nichts gespeichert.'
+    ACCESS_001: 'Die Auslosung existiert nicht oder ist nicht sichtbar.'
+    ACCESS_002: 'Zugriff verweigert.'
+    CONFLICT_001: 'Die Datenbank hat das Schreiben wegen eines Sperrkonflikts abgelehnt; nichts wurde gespeichert. Später erneut versuchen.'
+    CONFLICT_002: 'Die Datenbank hat das Schreiben nach dem Speichern wegen eines Sperrkonflikts abgelehnt; lade die Auslosung neu.'

@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Overview{% endblock %}
+
+{% block nowo_ui_page_header %}
+    {{ include(nowo_ui_partial('page_header'), {
+        title: 'Draw Kit Bundle',
+        intro: 'Private gift-exchange draws ("Secret Santa"): uniform over every valid assignment, CSPRNG only, exclusions checked for feasibility first, versioned redo with confirmation, and each person reveals only their own recipient. This demo group has an organizer (org) and five members.',
+    }) }}
+{% endblock %}
+
+{% block body %}
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'The draw of this group', intro: 'What the bundle tells anybody allowed to look (DrawOperations::status): never a pair.', kind: 'table', testid: 'demo-status', empty: status is null, state_message: app.user ? (drawn ? 'No status for you.' : 'Nothing drawn yet: sign in as org and open Organize.') : 'Sign in to see the draw of the group.', status: status} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <tbody>
+                    <tr><th scope="row">Version</th><td data-testid="demo-status-version">{{ status.version }}</td></tr>
+                    <tr><th scope="row">Mode</th><td>{{ status.mode.value == 'single_cycle' ? 'One single loop' : 'Any valid assignment' }}</td></tr>
+                    <tr><th scope="row">Participants</th><td data-testid="demo-status-participants">{{ status.participantCount }}</td></tr>
+                    <tr><th scope="row">Have looked</th><td data-testid="demo-status-revealed">{{ status.revealedCount }} of {{ status.participantCount }}</td></tr>
+                    <tr><th scope="row">Budget</th><td>{{ status.budget ? (status.budget.minor / 100) ~ ' ' ~ status.budget.currency : '-' }}</td></tr>
+                    <tr><th scope="row">Exchange date</th><td>{{ status.date ? status.date.value : '-' }}</td></tr>
+                    <tr><th scope="row">Drawn at</th><td>{{ status.drawnAt ? status.drawnAt|date('Y-m-d H:i') ~ ' UTC' : '-' }}</td></tr>
+                    <tr><th scope="row">You take part</th><td data-testid="demo-status-participant">{{ status.actorIsParticipant ? (status.actorHasRevealed ? 'yes, you have looked' : 'yes, you have not looked yet') : 'no' }}</td></tr>
+                </tbody>
+            </table>
+            {% if status.inferable %}
+                <p class="nowo-ui-muted" data-testid="demo-status-inferable">Small group: with two or three people everybody can deduce the whole draw.</p>
+            {% endif %}
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Try it', intro: 'Every user has the password "demo".', kind: 'content', testid: 'demo-try', members: members, worker: worker} %}
+        {% block section_body %}
+            <ul class="nowo-ui-list">
+                <li><code class="nowo-ui-code">org</code>: the organizer configures, runs and redoes the draw (Organize). The organizer cannot see the pairs.</li>
+                <li>{% for member in members %}<code class="nowo-ui-code">{{ member }}</code>{{ not loop.last ? ', ' }}{% endfor %}: members reveal their own recipient (My recipient). A member cannot run the draw.</li>
+                <li>Console: <code class="nowo-ui-code">bin/console nowo:draw-kit:status &lt;draw-id&gt;</code>, <code class="nowo-ui-code">nowo:draw-kit:purge</code>.</li>
+            </ul>
+            <p class="nowo-ui-muted">FrankenPHP: {{ worker ? 'worker mode (kernel kept alive, not reset)' : 'classic mode' }}.</p>
+        {% endblock %}
+    {% endembed %}
+{% endblock %}

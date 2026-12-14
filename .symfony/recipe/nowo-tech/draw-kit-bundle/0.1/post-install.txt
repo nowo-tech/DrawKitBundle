@@ -1,0 +1,3 @@
+  * Create the tables nowo_draw, nowo_draw_version and nowo_draw_assignment: <info>php bin/console doctrine:migrations:diff</> (or doctrine:schema:update)
+  * Map your access rules: implement DrawKitAccessCheckerInterface and set <comment>nowo_draw_kit.security.access_checker</> (everything is denied until then)
+  * Schedule <info>php bin/console nowo:draw-kit:purge</> daily to delete superseded versions

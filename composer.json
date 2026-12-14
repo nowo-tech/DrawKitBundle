@@ -1,19 +1,22 @@
 {
     "name": "nowo-tech/draw-kit-bundle",
-    "description": "Secret Santa / gift-exchange draws for Symfony: uniform derangements with exclusions, feasibility check, private per-person reveal and redo history. FrankenPHP worker safe.",
+    "description": "Secret Santa / gift-exchange draws for Symfony: uniform derangements with exclusions, a feasibility check, private per-person reveal and versioned redo history, FrankenPHP worker safe.",
     "type": "symfony-bundle",
     "license": "MIT",
     "keywords": [
-        "ddd",
-        "derangement",
-        "draw",
-        "frankenphp",
-        "gift-exchange",
-        "nowo",
         "php",
-        "secret-santa",
         "symfony",
-        "symfony-bundle"
+        "symfony-bundle",
+        "secret-santa",
+        "gift-exchange",
+        "draw",
+        "derangement",
+        "random",
+        "csprng",
+        "privacy",
+        "ddd",
+        "nowo",
+        "frankenphp"
     ],
     "homepage": "https://github.com/nowo-tech/DrawKitBundle",
     "support": {
@@ -36,13 +39,139 @@
     ],
     "require": {
         "php": ">=8.2 <8.7",
-        "symfony/framework-bundle": "^7.4 || ^8.0"
+        "ext-json": "*",
+        "doctrine/dbal": "^3.8.2 || ^4.0",
+        "doctrine/doctrine-bundle": "^2.8 || ^3.0",
+        "doctrine/orm": "^3.7",
+        "doctrine/persistence": "^3.4 || ^4.0",
+        "nowo-tech/transaction-contract": "^1.1",
+        "nowo-tech/transaction-doctrine": "^1.10.1",
+        "psr/clock": "^1.0",
+        "psr/event-dispatcher": "^1.0",
+        "psr/log": "^2.0 || ^3.0",
+        "symfony/clock": "^7.4 || ^8.0",
+        "symfony/config": "^7.4 || ^8.0",
+        "symfony/console": "^7.4 || ^8.0",
+        "symfony/dependency-injection": "^7.4 || ^8.0",
+        "symfony/event-dispatcher": "^7.4 || ^8.0",
+        "symfony/framework-bundle": "^7.4 || ^8.0",
+        "symfony/http-kernel": "^7.4 || ^8.0",
+        "symfony/uid": "^7.4 || ^8.0"
+    },
+    "require-dev": {
+        "deptrac/deptrac": "^4.7.2",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "igor-php/igor-php": "^0.11",
+        "nowo-tech/audit-kit-bundle": "^2.1",
+        "nowo-tech/phpstan-frankenphp": "^1.4",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.3",
+        "phpstan/phpstan-phpunit": "^2.0",
+        "phpstan/phpstan-symfony": "^2.0",
+        "phpunit/phpunit": "^11.5",
+        "rector/rector": "^2.8",
+        "symfony/phpunit-bridge": "^7.4 || ^8.0",
+        "symfony/security-bundle": "^7.4 || ^8.0",
+        "symfony/translation": "^7.4 || ^8.0",
+        "symfony/filesystem": "^7.4 || ^8.0"
+    },
+    "suggest": {
+        "symfony/security-bundle": "DRAW_* voter and the security user passed to the access checker",
+        "symfony/translation": "Translated exception and console messages (domain NowoDrawKitBundle, 10 locales)",
+        "nowo-tech/audit-kit-bundle": "Audit sink bridge (audit.auditkit): configure, run, redo, view-all, forget and purge in the action log",
+        "nowo-tech/currency-kit-bundle": "Currency codes and formatting of the budget label"
     },
     "autoload": {
         "psr-4": {
             "Nowo\\DrawKitBundle\\": "src/"
         }
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Nowo\\DrawKitBundle\\Tests\\": "tests/"
+        }
+    },
+    "archive": {
+        "exclude": [
+            "/.coderabbit.yaml",
+            "/.cursor",
+            "/.cursorignore",
+            "/.githooks",
+            "/.github",
+            "/.php-cs-fixer.dist.php",
+            "/.scripts",
+            "/.scrutinizer.yml",
+            "/.specify",
+            "/.symfony",
+            "/Dockerfile",
+            "/Makefile",
+            "/demo",
+            "/deptrac.yaml",
+            "/docker-compose.yml",
+            "/docs/images",
+            "/igor.json",
+            "/phpstan.neon.dist",
+            "/phpunit.xml.dist",
+            "/rector.php",
+            "/specs",
+            "/tests"
+        ]
+    },
+    "extra": {
+        "symfony": {
+            "bundle": "Nowo\\DrawKitBundle\\NowoDrawKitBundle"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "phpstan/extension-installer": true
+        },
+        "platform": {
+            "php": "8.2.0"
+        }
+    },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "scripts": {
+        "test": "@php -d memory_limit=512M vendor/bin/phpunit --color=always",
+        "test-coverage": "@php -d memory_limit=512M vendor/bin/phpunit --color=always --coverage-html coverage --coverage-clover coverage.xml --coverage-text",
+        "test-coverage-100": [
+            "@test-coverage",
+            "php .scripts/check-coverage.php coverage.xml --min-percent=100"
+        ],
+        "validate-phpdoc": "php .scripts/complete-public-phpdoc.php",
+        "cs-check": "php-cs-fixer fix --dry-run --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "rector": "rector process",
+        "rector-dry": "rector process --dry-run --no-progress-bar",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "update": "composer update --no-interaction",
+        "validate": "composer validate --strict",
+        "qa": [
+            "@cs-check",
+            "@test"
+        ],
+        "igor": "igor-php --no-agent .",
+        "deptrac": [
+            "deptrac analyse --no-progress --fail-on-uncovered --report-uncovered",
+            "deptrac debug:unassigned"
+        ]
+    },
+    "scripts-descriptions": {
+        "test": "Run PHPUnit tests",
+        "test-coverage": "Run PHPUnit tests with code coverage",
+        "test-coverage-100": "Run test-coverage and fail if statement or element coverage is below 100% (REQ-TEST-003)",
+        "validate-phpdoc": "Fail when a class or public method in src/ has no PHPDoc (REQ-CS-001)",
+        "cs-check": "Check code style with PHP-CS-Fixer",
+        "cs-fix": "Fix code style with PHP-CS-Fixer",
+        "rector": "Apply Rector refactoring",
+        "rector-dry": "Run Rector in dry-run mode",
+        "phpstan": "Run PHPStan static analysis",
+        "update": "Update composer.lock (composer update)",
+        "validate": "Validate composer.json (composer validate --strict)",
+        "qa": "Run all quality assurance checks",
+        "igor": "Run Igor FrankenPHP worker-state audit (REQ-CS-008)",
+        "deptrac": "Check the layer dependencies of src/ with Deptrac; fail on violations, uncovered dependencies and unassigned classes (REQ-ARCH-002)"
+    }
 }

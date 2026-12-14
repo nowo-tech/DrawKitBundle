@@ -1,0 +1,16 @@
+# Draw Kit: private gift-exchange draws. Every key is optional; the values below are the defaults.
+# Everything is denied until you set security.access_checker. See docs/CONFIGURATION.md.
+nowo_draw_kit:
+    one_per_scope: true
+    default_mode: derangement          # derangement | single_cycle
+    # participant_directory: App\Draw\MemberDirectory   # actor → participant ref (default: identity)
+    # scope_resolver: App\Draw\PlanScopeResolver
+    # cipher: App\Draw\DrawCipher                       # seals stored recipients
+    doctrine:
+        entity_manager: ~              # EM whose connection holds nowo_draw, nowo_draw_version, nowo_draw_assignment
+        table_prefix: nowo_
+    retention:
+        superseded_days: 30
+    security:
+        access_checker: ~              # your DrawKitAccessCheckerInterface service (null = deny everything)
+        organizer_can_view_all: false

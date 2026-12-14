@@ -1,0 +1,17 @@
+# NowoDrawKitBundle translations (pt): static messages of the error codes (never a participant or a pair).
+draw_kit:
+  error:
+    DRAW_000: 'Um valor não é válido.'
+    DRAW_001: 'Um sorteio precisa de entre 2 participantes e o máximo permitido.'
+    DRAW_002: 'Os participantes ou as exclusões não são válidos.'
+    DRAW_003: 'Não existe um sorteio válido com estas exclusões; nada foi guardado.'
+    DRAW_004: 'O sorteio tem demasiadas restrições; remova alguma exclusão. Nada foi guardado.'
+    DRAW_005: 'O sorteio já tem resultado: confirme que o quer repetir.'
+    DRAW_006: 'O sorteio mudou entretanto; recarregue-o e tente novamente.'
+    DRAW_007: 'Não há nenhuma atribuição para revelar.'
+    DRAW_008: 'Esta chave de pedido já foi usada para outro sorteio.'
+    DRAW_009: 'Cada participante deve manter pelo menos dois destinatários e dois remetentes possíveis; remova alguma exclusão. Nada foi guardado.'
+    ACCESS_001: 'O sorteio não existe ou não está visível.'
+    ACCESS_002: 'Acesso negado.'
+    CONFLICT_001: 'A base de dados recusou a escrita devido a um conflito de bloqueio; nada foi guardado. Tente mais tarde.'
+    CONFLICT_002: 'A base de dados recusou a escrita devido a um conflito de bloqueio depois de guardar; recarregue o sorteio.'

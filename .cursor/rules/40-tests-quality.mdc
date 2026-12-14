@@ -1,0 +1,22 @@
+---
+description: Tests and quality rules
+globs:
+  - "tests/**/*.php"
+  - "demo/symfony8/e2e/**/*.ts"
+  - "phpunit.xml*"
+alwaysApply: false
+---
+
+When changing behavior, prefer adding or updating the nearest relevant test. Suites: `Unit`, `Integration` and
+`Database` (`make test`, `make test-with-db`); coverage stays at 100 % (`make test-coverage-100`); the uniformity
+tests (`UniformityTest`, `ExhaustiveUniformityTest`) and the worker test must stay green. Demo e2e: Playwright in
+`demo/symfony8/e2e` (`make test-e2e`).
+
+Prefer:
+- one focused test
+- minimal fixture changes
+- preserving the existing testing style
+- test updates close to the changed behavior
+
+Do not introduce new testing frameworks unless explicitly requested.
+Do not rewrite unrelated tests.
