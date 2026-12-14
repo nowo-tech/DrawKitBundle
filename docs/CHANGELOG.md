@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-14
+
+First release: secret-gift draw with exclusions, exactly uniform sampling, forced-pair detection and reveal-own privacy. See [UPGRADING](https://github.com/nowo-tech/DrawKitBundle/blob/v0.1.0/docs/UPGRADING.md#to-010).
+
 0.1.0: the first release. Domain, samplers, DBAL storage, Application operations, access pattern, events, audit,
 console and GDPR operations; no controllers or templates (the Twig reveal component is planned for 0.2.0).
 
