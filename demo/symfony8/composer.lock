@@ -947,11 +947,11 @@
         },
         {
             "name": "nowo-tech/draw-kit-bundle",
-            "version": "dev-feat/0.1.0",
+            "version": "dev-main",
             "dist": {
                 "type": "path",
                 "url": "/var/draw-kit-bundle",
-                "reference": "0e15ce47ecca968ac657f8539715b4d1176c6b9d"
+                "reference": "5e3fc1822927a22275d8ee1132ad4ba9de8d8939"
             },
             "require": {
                 "doctrine/dbal": "^3.8.2 || ^4.0",
@@ -977,7 +977,7 @@
             "require-dev": {
                 "deptrac/deptrac": "^4.7.2",
                 "friendsofphp/php-cs-fixer": "^3.95",
-                "igor-php/igor-php": "^0.11",
+                "igor-php/igor-php": "^0.11 || ^0.12 || ^0.13",
                 "nowo-tech/audit-kit-bundle": "^2.1",
                 "nowo-tech/phpstan-frankenphp": "^1.4",
                 "phpstan/extension-installer": "^1.4",
@@ -1101,7 +1101,7 @@
                     "homepage": "https://nowo.tech"
                 }
             ],
-            "description": "Private gift-exchange (\"Secret Santa\") draws for Symfony: participants as opaque host refs, optional exclusions, a feasibility check (perfect matching), a provably uniform CSPRNG draw over every valid assignment (or one single cycle), versioned redraws with confirmation and expected version, reveal-own-only, deny-by-default access, events and audit without pairs, GDPR erasure. Application operations only; FrankenPHP worker safe.",
+            "description": "Secret Santa / gift-exchange draws for Symfony: uniform derangements with exclusions, a feasibility check, private per-person reveal and versioned redo history, FrankenPHP worker safe.",
             "homepage": "https://github.com/nowo-tech/DrawKitBundle",
             "keywords": [
                 "csprng",
@@ -6237,16 +6237,16 @@
         },
         {
             "name": "twig/twig",
-            "version": "v3.31.1",
+            "version": "v3.32.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/Twig.git",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132",
+                "url": "https://api.github.com/repos/twigphp/Twig/zipball/8e37d923b298a6a82023b741ec49db46bf443689",
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689",
                 "shasum": ""
             },
             "require": {
@@ -6301,7 +6301,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigphp/Twig/issues",
-                "source": "https://github.com/twigphp/Twig/tree/v3.31.1"
+                "source": "https://github.com/twigphp/Twig/tree/v3.32.1"
             },
             "funding": [
                 {
@@ -6313,8 +6313,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T12:48:40+00:00",
-            "published-time": "2026-11-24T12:48:53+00:00"
+            "time": "2026-12-21T07:59:46+00:00",
+            "published-time": "2026-12-21T08:00:16+00:00"
         }
     ],
     "packages-dev": [
